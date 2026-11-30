@@ -60,15 +60,16 @@ Não mude o miolo dos arquivos `.ps1`. Não junte os dois comandos num só. Não
 
 1. Procura o login alvo.
 2. Se `admin.` mais esse login ainda não existe, cria esse login no mesmo grupo.
-3. Marca administrador nos mesmos ambientes em que o alvo já entra.
-4. Liga os módulos da empresa e grava acesso total aos módulos que a tela de cada ambiente lista.
-5. Limpa a memória de módulos do Service. Sem esse passo a tela abre cinza, sem cartões.
+3. Se a empresa ainda não tem ambiente de Configuração, cria esse ambiente. O nome fica `Configuração` mais o nome da empresa. A conexão é a mesma do ambiente de Configuração que já existe no Service. Esse ambiente vira a primeira aba do admin. O login alvo não muda.
+4. Marca administrador nos ambientes da empresa, inclusive no de Configuração.
+5. Liga os módulos da empresa e grava acesso total aos módulos que a tela de cada ambiente lista.
+6. Limpa a memória de módulos do Service. Sem esse passo a tela abre cinza, sem cartões.
 
 Se o login admin já existe, o programa não cria outro. Ele só completa as regras de módulo que faltam.
 
 ## O que o programa de apagar faz
 
-Apaga regras, a cópia do usuário em cada aplicação, os acessos, os registros de log desse login e o próprio login. Não apaga módulos da empresa. Não apaga o login alvo.
+Apaga regras, a cópia do usuário em cada aplicação, os acessos, os registros de log desse login e o próprio login. Não apaga módulos da empresa. Não apaga o login alvo. Não apaga o ambiente de Configuração: a próxima criação do mesmo admin reutiliza essa aba.
 
 O nome precisa começar com `admin.`. Se alguém escrever `teste.franqueado`, o programa recusa e não apaga nada.
 
@@ -110,7 +111,8 @@ O programa escreve várias linhas. Leia estas:
 - `Empresa:` é o grupo dessa pessoa.
 - `Novo admin:` é o login que será criado.
 - Uma linha por ambiente, com o número, o nome e a empresa.
-- A última linha é `SIMULACAO: nada foi gravado. Com -Confirmar as regras saem na empresa de cada ambiente e o cache de modulos e limpo.`
+- A última linha é `SIMULACAO: nada foi gravado. Com -Confirmar o ambiente de configuracao que faltar e criado, as regras saem na empresa de cada ambiente e o cache de modulos e limpo.`
+- Se a empresa não tem Configuração, aparece a linha `Empresa sem ambiente de configuracao. Sera criado ...`. Essa linha diz o nome, o banco e o ambiente usado como modelo.
 
 Texto em vermelho é erro. Não rode com `-Confirmar`. Copie o texto vermelho inteiro e pare.
 
@@ -152,8 +154,8 @@ O e-mail gravado, se você não passar outro, é o login admin seguido de `@exam
 
 1. Abra `https://qa-ux-app.linx.com.br/3.11-NT/`.
 2. Entre com o login admin, por exemplo `admin.teste.franqueado`, e com a senha do passo 5.
-3. A primeira aba é o ambiente padrão da pessoa alvo. No QA do `teste.franqueado` essa aba é a de Configuração.
-4. O cartão **Utilitário (Server)** precisa aparecer. Dentro dele, o menu Sistema tem **Usuário (Server)**.
+3. A primeira aba do admin é o ambiente de Configuração da empresa. Se essa aba não existia, o programa acabou de criá-la e gravou o parâmetro GRUPO_MODULO dessa empresa. O login alvo continua com a aba que já tinha.
+4. O cartão **Utilitário (Server)** precisa aparecer. Dentro dele, o menu Sistema tem **Usuário (Server)**. Se a tela disser que não encontrou o parâmetro GRUPO_MODULO, rode de novo o script de criar com `-Confirmar`. Ele completa o parâmetro sem criar outro login.
 
 Se a aba abre e o miolo fica cinza, o navegador ainda está com a lista vazia de um login anterior. Entrar de novo não pede a lista nova. Limpe os dados deste site:
 

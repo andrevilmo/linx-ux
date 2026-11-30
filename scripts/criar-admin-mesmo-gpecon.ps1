@@ -4,8 +4,14 @@
     Sem -Confirmar o script so le e mostra o que gravaria.
     Com -Confirmar ele grava o login, os acessos de administrador, os modulos da
     empresa e o acesso total aos modulos que a tela de cada ambiente lista.
+    Se a empresa ainda nao tem ambiente de Configuracao, o script cria esse
+    ambiente com a conexao ControleSistema do ambiente de Configuracao que ja
+    existe no Service, e torna esse ambiente o acesso padrao do admin.
+    Se o banco da empresa nao tem o parametro GRUPO_MODULO, o script grava o
+    grupo "Grupo Modulo - Aplicativo N" com os modulos da empresa e o valor
+    do parametro. Sem isso o login abre a mensagem de parametro nao encontrado.
     Se o login ja existe, o script nao cria outro: completa os modulos da
-    empresa que faltam e as regras de modulo.
+    empresa que faltam, o ambiente de Configuracao e as regras de modulo.
     A regra sai com o ID_LINX da empresa do ambiente, e o cache de modulos do
     Service e limpo no final. Sem isso a grade abre vazia.
 
@@ -376,6 +382,338 @@ function Clear-UserModulesCache {
     }
 }
 
+function Get-ValorParametroUsuario {
+    param([string]$Titulo, [string]$UidUsuario, [hashtable]$Headers)
+    $lista = '{0}{{TCS_USUARIO|{1}}}' -f $Titulo, $UidUsuario
+    $url = "$ServiceUrl/LinxFrameworkParametro/GetParameterValue?serializedParameterList=" + (ConvertTo-EntitySearch $lista)
+    $params = @{ Uri = $url; Method = 'Get'; TimeoutSec = $TimeoutSec; UseBasicParsing = $true }
+    if ($Headers) { $params.Headers = $Headers }
+    try {
+        $response = Invoke-WebRequest @params
+    }
+    catch {
+        throw "Falha ao ler o parametro ${Titulo}: $(Get-WebErrorDetail $_)"
+    }
+    $texto = ([string]$response.Content).Trim().Trim('"')
+    $partes = $texto.Split('|')
+    if ($partes.Length -lt 2) { return '' }
+    return [string]$partes[1]
+}
+
+function Get-IdParametro {
+    param([string]$Titulo, [int]$IdAplicativo)
+    if (-not $script:CacheParametro) { $script:CacheParametro = @{} }
+    $chave = '{0}|{1}' -f $Titulo, $IdAplicativo
+    if ($script:CacheParametro.ContainsKey($chave)) { return [int64]$script:CacheParametro[$chave] }
+    $linhas = @(Invoke-LinxGet -Controller 'LinxFrameworkParametroAutorizacao' -Action 'GetTcsParametroAutorizacaoByEntitySearchNoAssociations' -EntitySearch ("TcsParametroAutorizacao{TituloParametro#==#" + (Format-SearchText $Titulo) + "}"))
+    $linha = $linhas | Where-Object { $_.TituloParametro -eq $Titulo -and [int]$_.IdTcsAplicativo -eq $IdAplicativo } | Select-Object -First 1
+    $id = [int64]0
+    if ($linha) { $id = [int64]$linha.IdParametro }
+    $script:CacheParametro[$chave] = $id
+    return $id
+}
+
+function Add-ValorParametroPadrao {
+    param([int64]$IdParametro, [string]$Valor, [hashtable]$Headers)
+    $existentes = @(Invoke-LinxGet -Controller 'LinxFrameworkParametro' -Action 'GetTcsParametroValorPByEntitySearchNoAssociations' -EntitySearch ("TcsParametroValorP{IdParametro#==#" + (Format-SearchInt $IdParametro) + "}") -Headers $Headers)
+    $atual = $existentes | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_.ValorParametro) } | Select-Object -First 1
+    if ($atual) { return }
+    $entidade = [ordered]@{
+        '$type' = 'Linx.Framework.BV.Parametro.TcsParametroValorP, Linx.Framework.BV'
+        IdParametroValor = -1
+        IdParametro = $IdParametro
+        ValorParametro = $Valor
+        PossuiVariacao = $false
+        LxDatatypeParametro = 1
+        ValorParametroBool = $false
+        ValorParametroData = '2000-01-01T00:00:00.000Z'
+        entityAspect = New-Aspect -TypeName 'TcsParametroValorP:#Linx.Framework.BV.Parametro' -State 'Added' -KeyProperty 'IdParametroValor'
+    }
+    [void](Invoke-LinxSave -Controller 'LinxFrameworkParametro' -Entities @($entidade) -Headers $Headers)
+}
+
+function Save-GrupoModuloPadrao {
+    param($Ambiente, [string]$UidUsuario)
+    $idAplicativo = [int]$Ambiente.IdTcsAplicativo
+    if ($idAplicativo -le 0) { return }
+    $headers = @{
+        CurrentUser = $UidUsuario
+        CurrentCompany = [string]$Ambiente.UidEmpresa
+        EconomicGroup = $uidEmpresa
+        Environment = "$($Ambiente.IdTcsAmbiente)"
+    }
+    $valor = Get-ValorParametroUsuario -Titulo 'GRUPO_MODULO' -UidUsuario $UidUsuario -Headers $headers
+    if (-not [string]::IsNullOrWhiteSpace($valor)) { return }
+    $idParametro = Get-IdParametro -Titulo 'GRUPO_MODULO' -IdAplicativo $idAplicativo
+    if ($idParametro -le 0) {
+        Write-Host "Ambiente $($Ambiente.IdTcsAmbiente): parametro GRUPO_MODULO nao encontrado para o aplicativo $idAplicativo."
+        return
+    }
+    $nomeGrupo = "Grupo Módulo - Aplicativo $idAplicativo"
+    $modulos = @(Get-ModulosPortalAmbiente -IdLinx $Ambiente.IdLinx -IdAplicativo $idAplicativo -Catalogo $modulosCatalogo)
+    $descAplicativo = ''
+    if ($modulos.Count -gt 0 -and $modulos[0].PSObject.Properties['DescricaoAplicativo']) {
+        $descAplicativo = [string]$modulos[0].DescricaoAplicativo
+    }
+    if ([string]::IsNullOrWhiteSpace($descAplicativo)) { $descAplicativo = "Aplicativo $idAplicativo" }
+    $grupos = @(Invoke-LinxGet -Controller 'LinxFrameworkModulo' -Action 'GetTcsModuloGrupoNoAssociations' -Headers $headers)
+    $grupo = $grupos | Where-Object { $_.DescGrupoModulo -eq $nomeGrupo -and [int]$_.IdTcsAplicativo -eq $idAplicativo } | Select-Object -First 1
+    $idGrupo = [int64]0
+    if ($grupo) {
+        $idGrupo = [int64]$grupo.IdGrupoModulo
+        if (-not [string]::IsNullOrWhiteSpace([string]$grupo.DescricaoAplicativo)) { $descAplicativo = [string]$grupo.DescricaoAplicativo }
+    }
+    else {
+        $novo = [ordered]@{
+            '$type' = 'Linx.Framework.BV.Modulo.TcsModuloGrupo, Linx.Framework.BV'
+            IdGrupoModulo = -1
+            DescGrupoModulo = $nomeGrupo
+            IdTcsAplicativo = $idAplicativo
+            DescricaoAplicativo = $descAplicativo
+            entityAspect = New-Aspect -TypeName 'TcsModuloGrupo:#Linx.Framework.BV.Modulo' -State 'Added' -KeyProperty 'IdGrupoModulo'
+        }
+        $salvo = Invoke-LinxSave -Controller 'LinxFrameworkModulo' -Entities @($novo) -Headers $headers
+        $gravado = @($salvo.Entities) | Where-Object { $_.DescGrupoModulo -eq $nomeGrupo } | Select-Object -First 1
+        if ($gravado) { $idGrupo = [int64]$gravado.IdGrupoModulo }
+    }
+    if ($idGrupo -le 0) {
+        throw "Ambiente $($Ambiente.IdTcsAmbiente): o grupo de modulos nao foi gravado."
+    }
+    $membros = @(Invoke-LinxGet -Controller 'LinxFrameworkModulo' -Action 'GetTcsModuloDoGrupoByEntitySearchNoAssociations' -EntitySearch ("TcsModuloDoGrupo{IdGrupoModulo#==#" + (Format-SearchInt $idGrupo) + "}") -Headers $headers)
+    $ja = @{}
+    foreach ($membro in $membros) { $ja[[int64]$membro.IdModulo] = $true }
+    $faltam = @($modulos | Where-Object { -not $ja.ContainsKey([int64]$_.IdModulo) })
+    if ($faltam.Count -gt 0) {
+        $lote = New-Object System.Collections.Generic.List[object]
+        [void]$lote.Add([ordered]@{
+            '$type' = 'Linx.Framework.BV.Modulo.TcsModuloGrupo, Linx.Framework.BV'
+            IdGrupoModulo = $idGrupo
+            DescGrupoModulo = $nomeGrupo
+            IdTcsAplicativo = $idAplicativo
+            DescricaoAplicativo = $descAplicativo
+            entityAspect = New-Aspect -TypeName 'TcsModuloGrupo:#Linx.Framework.BV.Modulo' -State 'Modified'
+        })
+        $tempModulo = -1
+        foreach ($modulo in $faltam) {
+            $desc = [string]$modulo.DescModulo
+            if ([string]::IsNullOrWhiteSpace($desc)) { $desc = [string]$modulo.IdModulo }
+            if ($desc.Length -gt 60) { $desc = $desc.Substring(0, 60) }
+            [void]$lote.Add([ordered]@{
+                '$type' = 'Linx.Framework.BV.Modulo.TcsModuloDoGrupoDetalhe, Linx.Framework.BV'
+                IdModuloDoGrupo = $tempModulo
+                IdGrupoModulo = $idGrupo
+                IdModulo = [int64]$modulo.IdModulo
+                DescModulo = $desc
+                entityAspect = New-Aspect -TypeName 'TcsModuloDoGrupoDetalhe:#Linx.Framework.BV.Modulo' -State 'Added' -KeyProperty 'IdModuloDoGrupo'
+            })
+            $tempModulo--
+        }
+        [void](Invoke-LinxSave -Controller 'LinxFrameworkModulo' -Entities $lote.ToArray() -Headers $headers)
+    }
+    Add-ValorParametroPadrao -IdParametro $idParametro -Valor ([string]$idGrupo) -Headers $headers
+    $idNivel = Get-IdParametro -Titulo 'NIVEL_ACESSO_PARAMETRO' -IdAplicativo 1
+    if ($idNivel -gt 0) {
+        $nivel = Get-ValorParametroUsuario -Titulo 'NIVEL_ACESSO_PARAMETRO' -UidUsuario $UidUsuario -Headers $headers
+        if ([string]::IsNullOrWhiteSpace($nivel)) {
+            Add-ValorParametroPadrao -IdParametro $idNivel -Valor '0' -Headers $headers
+        }
+    }
+    Write-Host "Ambiente $($Ambiente.IdTcsAmbiente): GRUPO_MODULO=$idGrupo para o aplicativo $idAplicativo."
+}
+
+function Get-ConexaoControleSistema {
+    param([int]$IdTcsAmbiente)
+    $filtro = "TcsAmbienteConexao{IdTcsAmbiente#==#" + (Format-SearchInt $IdTcsAmbiente) + ";NomeConexao#==#SControleSistema}"
+    $conexao = @(Invoke-LinxGet -Controller 'LinxFrameworkAmbiente' -Action 'GetTcsAmbienteConexaoByEntitySearchNoAssociations' -EntitySearch $filtro) | Select-Object -First 1
+    if (-not $conexao) {
+        $conexao = @(Invoke-LinxGet -Controller 'LinxFrameworkConexao' -Action 'GetTcsAmbienteConexaoByEntitySearchNoAssociations' -EntitySearch $filtro) | Select-Object -First 1
+    }
+    return $conexao
+}
+
+function Test-NomeConfiguracao {
+    param([string]$Texto)
+    if ([string]::IsNullOrWhiteSpace($Texto)) { return $false }
+    $form = $Texto.Normalize([System.Text.NormalizationForm]::FormD)
+    $limpo = New-Object System.Text.StringBuilder
+    foreach ($caractere in $form.ToCharArray()) {
+        if ([System.Globalization.CharUnicodeInfo]::GetUnicodeCategory($caractere) -ne [System.Globalization.UnicodeCategory]::NonSpacingMark) {
+            [void]$limpo.Append($caractere)
+        }
+    }
+    return ($limpo.ToString().ToLowerInvariant() -eq 'configuracao')
+}
+
+function Get-AplicacaoConfiguracao {
+    $apps = @(Invoke-LinxGet -Controller 'LinxFrameworkAplicacao' -Action 'GetTcsAplicacaoNoAssociations')
+    return $apps | Where-Object { (Test-NomeConfiguracao ([string]$_.DescricaoAplicativo)) -and $_.EmDesenvolvimento -ne $true } | Select-Object -First 1
+}
+
+function Get-ModeloConfiguracao {
+    param($Aplicacao)
+    $lista = @(Invoke-LinxGet -Controller 'LinxFrameworkAmbiente' -Action 'GetTcsAmbienteByEntitySearchNoAssociations' -EntitySearch ("TcsAmbiente{IdAplicacao#==#" + (Format-SearchInt ([int]$Aplicacao.IdAplicacao)) + "}"))
+    foreach ($ambiente in @($lista | Where-Object { $_.EmDesenvolvimento -ne $true })) {
+        $conexao = Get-ConexaoControleSistema -IdTcsAmbiente ([int]$ambiente.IdTcsAmbiente)
+        if ($conexao -and -not [string]::IsNullOrWhiteSpace([string]$conexao.NomeBanco) -and -not [string]::IsNullOrWhiteSpace([string]$conexao.StringConexao)) {
+            return [pscustomobject]@{ Ambiente = $ambiente; Conexao = $conexao }
+        }
+    }
+    return $null
+}
+
+function Test-EmpresasTemConfiguracao {
+    param($Aplicacao)
+    $idAplicacao = [int]$Aplicacao.IdAplicacao
+    foreach ($idEmpresa in $empresas) {
+        $lista = @(Invoke-LinxGet -Controller 'LinxFrameworkAmbiente' -Action 'GetTcsAmbienteByEntitySearchNoAssociations' -EntitySearch ("TcsAmbiente{IdLinx#==#" + (Format-SearchInt $idEmpresa) + "}"))
+        foreach ($ambiente in $lista) {
+            $id = 0
+            [void][int]::TryParse("$($ambiente.IdAplicacao)", [ref]$id)
+            if ($id -eq $idAplicacao -and $ambiente.EmDesenvolvimento -ne $true) { return $true }
+        }
+    }
+    return $false
+}
+
+function Add-AmbienteConfiguracao {
+    param($Aplicacao, $Modelo, [hashtable]$Headers)
+    $tempAmbiente = -1
+    $tempConexao = -2
+    $descricao = ("{0} ({1})" -f [string]$Aplicacao.DescricaoAplicativo, $nomeEmpresa)
+    if ($descricao.Length -gt 250) { $descricao = $descricao.Substring(0, 250) }
+    $conexaoModelo = $Modelo.Conexao
+    $ambienteNovo = [ordered]@{
+        '$type' = 'Linx.Framework.BV.Ambiente.TcsAmbiente, Linx.Framework.BV'
+        IdTcsAmbiente = $tempAmbiente
+        DescricaoAmbiente = $descricao
+        DescricaoAplicacao = [string]$Aplicacao.DescricaoAplicacao
+        DescricaoAplicativo = [string]$Aplicacao.DescricaoAplicativo
+        EmDesenvolvimento = $false
+        IdAplicacao = [int]$Aplicacao.IdAplicacao
+        IdLinx = $idGpecon
+        IdTcsAplicativo = [int]$Aplicacao.IdTcsAplicativo
+        NomeEmpresa = $nomeEmpresa
+        UidAplicacao = [string]$Aplicacao.UidAplicacao
+        UidEmpresa = $uidEmpresa
+        Url = [string]$Aplicacao.Url
+        UrlWorkArea = $Aplicacao.UrlWorkArea
+        entityAspect = New-Aspect -TypeName 'TcsAmbiente:#Linx.Framework.BV.Ambiente' -State 'Added' -KeyProperty 'IdTcsAmbiente'
+    }
+    $conexaoNova = [ordered]@{
+        '$type' = 'Linx.Framework.BV.Ambiente.TcsAmbienteConexao, Linx.Framework.BV'
+        IdTcsAmbienteConexao = $tempConexao
+        IdTcsAmbiente = $tempAmbiente
+        IdTcsAplicativoConexao = [int]$conexaoModelo.IdTcsAplicativoConexao
+        IdTcsBancoServidor = [int]$conexaoModelo.IdTcsBancoServidor
+        IdConexaoDb = [int]$conexaoModelo.IdConexaoDb
+        NomeConexao = 'ControleSistema'
+        NomeBanco = [string]$conexaoModelo.NomeBanco
+        NomeServidor = [string]$conexaoModelo.NomeServidor
+        DescricaoBancoServidor = [string]$conexaoModelo.DescricaoBancoServidor
+        StringConexao = [string]$conexaoModelo.StringConexao
+        LxTipoServidor = [int]$conexaoModelo.LxTipoServidor
+        LxTipoServidorName = [string]$conexaoModelo.LxTipoServidorName
+        IdLinx = $idGpecon
+        NomeEmpresa = $nomeEmpresa
+        DescricaoAmbiente = $descricao
+        DescricaoAplicacao = [string]$Aplicacao.DescricaoAplicacao
+        DescricaoAplicativo = [string]$Aplicacao.DescricaoAplicativo
+        entityAspect = New-Aspect -TypeName 'TcsAmbienteConexao:#Linx.Framework.BV.Ambiente' -State 'Added' -KeyProperty 'IdTcsAmbienteConexao'
+    }
+    Write-Host ("Gravando ambiente de configuracao {0} no banco {1}..." -f $descricao, $conexaoModelo.NomeBanco)
+    [void](Invoke-LinxSave -Controller 'LinxFrameworkAmbiente' -Entities @($ambienteNovo, $conexaoNova) -Headers $Headers)
+    $gravados = @(Invoke-LinxGet -Controller 'LinxFrameworkAmbiente' -Action 'GetTcsAmbienteByEntitySearchNoAssociations' -EntitySearch ("TcsAmbiente{IdLinx#==#" + (Format-SearchInt $idGpecon) + "}"))
+    $novo = $gravados | Where-Object { [int]$_.IdAplicacao -eq [int]$Aplicacao.IdAplicacao -and [string]$_.DescricaoAmbiente -eq $descricao } | Select-Object -First 1
+    if (-not $novo) {
+        $novo = $gravados | Where-Object { [int]$_.IdAplicacao -eq [int]$Aplicacao.IdAplicacao -and $_.EmDesenvolvimento -ne $true } | Select-Object -First 1
+    }
+    if (-not $novo) {
+        throw 'O Service nao retornou o ambiente de configuracao depois da gravacao.'
+    }
+    Write-Host "Ambiente de configuracao gravado. ID_TCS_AMBIENTE=$($novo.IdTcsAmbiente)"
+    return $novo
+}
+
+function Add-AcessosAdminFaltantes {
+    param([hashtable]$Headers)
+    $acessosAdmin = @(Invoke-LinxGet -Controller 'LinxFrameworkUsuarioAutorizacao' -Action 'GetTcsUsuarioAcessoByEntitySearchNoAssociations' -EntitySearch ("TcsUsuarioAcesso{IdUsuario#==#" + (Format-SearchInt $idNovo) + "}"))
+    $porAmbiente = @{}
+    foreach ($acesso in $acessosAdmin) { $porAmbiente[[int]$acesso.IdTcsAmbiente] = $acesso }
+    $faltam = @($ambientesSql | Where-Object { -not $porAmbiente.ContainsKey([int]$_.IdTcsAmbiente) })
+    $padraoAntigo = @($acessosAdmin | Where-Object { $_.IndicaAcessoPadrao -eq $true -and [int]$_.IdTcsAmbiente -ne [int]$padraoId })
+    $acessoPadraoNovo = $null
+    if ($porAmbiente.ContainsKey([int]$padraoId) -and $porAmbiente[[int]$padraoId].IndicaAcessoPadrao -ne $true) {
+        $acessoPadraoNovo = $porAmbiente[[int]$padraoId]
+    }
+    if ($faltam.Count -eq 0 -and $padraoAntigo.Count -eq 0 -and -not $acessoPadraoNovo) { return }
+
+    $pai = [ordered]@{
+        '$type' = 'Linx.Framework.BV.UsuarioAutorizacao.TcsUsuarioAutenticacao, Linx.Framework.BV'
+        IdUsuario = $idNovo
+        UidUsuario = [string]$criado.UidUsuario
+        NomeAutenticacao = $LoginAdmin
+        IdLinx = $idGpecon
+    }
+    foreach ($prop in @($criado.PSObject.Properties)) {
+        if ($prop.Name -in @('$id', '$type', 'entityAspect', 'ConfirmacaoUsuario', 'ConfirmacaoUsuario1', 'TcsIdentidadeExternaList', 'TcsUsuarioAcessoList', 'TcsUsuarioGpeconList', 'LxPfjFisicaJuridicaName', 'LxTipoLogradouroName', 'TemporaryIdUsuario')) { continue }
+        $valor = $prop.Value
+        if ($null -eq $valor) { continue }
+        if ($valor -is [System.Collections.IEnumerable] -and -not ($valor -is [string])) { continue }
+        if ($valor -is [datetime]) {
+            $pai[$prop.Name] = $valor.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+            continue
+        }
+        $escalar = $valor -is [string] -or $valor -is [bool] -or $valor -is [byte] -or $valor -is [int] -or $valor -is [int64] -or $valor -is [double] -or $valor -is [decimal] -or $valor -is [single] -or $valor -is [guid]
+        if ($escalar) { $pai[$prop.Name] = $valor }
+    }
+    $pai['entityAspect'] = New-Aspect -TypeName 'TcsUsuarioAutenticacao:#Linx.Framework.BV.UsuarioAutorizacao' -State 'Modified'
+    if ($faltam.Count -gt 0) {
+        $lote = New-Object System.Collections.Generic.List[object]
+        [void]$lote.Add($pai)
+        $tempAcessoLocal = -1
+        foreach ($ambiente in $faltam) {
+            [void]$lote.Add((New-AcessoAdmin -Ambiente $ambiente -IdUsuario $idNovo -TempId $tempAcessoLocal -PadraoId $padraoId -AcessosDoAlvo $acessosAlvo))
+            $tempAcessoLocal--
+        }
+        Write-Host ("Gravando {0} acessos que faltavam. Acesso padrao: ambiente {1}." -f $faltam.Count, $padraoId)
+        [void](Invoke-LinxSave -Controller 'LinxFrameworkUsuarioAutorizacao' -Entities $lote.ToArray() -Headers $Headers)
+    }
+    $ajustesPadrao = @()
+    foreach ($acesso in $padraoAntigo) { $ajustesPadrao += [pscustomobject]@{ Acesso = $acesso; Valor = $false; Original = $true } }
+    if ($acessoPadraoNovo) { $ajustesPadrao += [pscustomobject]@{ Acesso = $acessoPadraoNovo; Valor = $true; Original = $false } }
+    if ($ajustesPadrao.Count -eq 0) { return }
+    $lotePadrao = New-Object System.Collections.Generic.List[object]
+    [void]$lotePadrao.Add($pai)
+    foreach ($ajuste in $ajustesPadrao) {
+        $acesso = $ajuste.Acesso
+        $aspecto = New-Aspect -TypeName 'TcsUsuarioAcesso:#Linx.Framework.BV.UsuarioAutorizacao' -State 'Modified'
+        $aspecto.originalValuesMap = @{ IndicaAcessoPadrao = [bool]$ajuste.Original }
+        $alterado = [ordered]@{
+            '$type' = 'Linx.Framework.BV.UsuarioAutorizacao.TcsUsuarioAcesso, Linx.Framework.BV'
+        }
+        foreach ($prop in @($acesso.PSObject.Properties)) {
+            if ($prop.Name -in @('$id', '$type', 'entityAspect', 'TcsUsuarioAutenticacao')) { continue }
+            $valor = $prop.Value
+            if ($null -eq $valor) { continue }
+            if ($valor -is [System.Collections.IEnumerable] -and -not ($valor -is [string])) { continue }
+            $escalar = $valor -is [string] -or $valor -is [bool] -or $valor -is [byte] -or $valor -is [int] -or $valor -is [int64] -or $valor -is [double] -or $valor -is [decimal] -or $valor -is [single] -or $valor -is [guid]
+            if ($escalar) { $alterado[$prop.Name] = $valor }
+        }
+        $alterado['IndicaAcessoPadrao'] = [bool]$ajuste.Valor
+        $alterado['entityAspect'] = $aspecto
+        [void]$lotePadrao.Add($alterado)
+    }
+    Write-Host ("Acesso padrao anterior deixa de ser o padrao. Novo padrao: ambiente {0}." -f $padraoId)
+    [void](Invoke-LinxSave -Controller 'LinxFrameworkUsuarioAutorizacao' -Entities $lotePadrao.ToArray() -Headers $Headers)
+    $conferidos = @(Invoke-LinxGet -Controller 'LinxFrameworkUsuarioAutorizacao' -Action 'GetTcsUsuarioAcessoByEntitySearchNoAssociations' -EntitySearch ("TcsUsuarioAcesso{IdUsuario#==#" + (Format-SearchInt $idNovo) + "}"))
+    $ainda = @($conferidos | Where-Object { $_.IndicaAcessoPadrao -eq $true -and [int]$_.IdTcsAmbiente -ne [int]$padraoId })
+    $oDesejado = @($conferidos | Where-Object { [int]$_.IdTcsAmbiente -eq [int]$padraoId -and $_.IndicaAcessoPadrao -eq $true })
+    if ($ainda.Count -gt 0 -or $oDesejado.Count -eq 0) {
+        $ids = ($ainda | ForEach-Object { [string]$_.IdTcsAmbiente }) -join ', '
+        throw "O acesso padrao nao ficou somente no ambiente $padraoId. Ainda marcados: $ids."
+    }
+}
+
 function New-AcessoAdmin {
     param($Ambiente, $IdUsuario, $TempId, $PadraoId, $AcessosDoAlvo)
     $acessoAlvo = @($AcessosDoAlvo) | Where-Object { [int]$_.IdTcsAmbiente -eq $Ambiente.IdTcsAmbiente } | Select-Object -First 1
@@ -466,10 +804,44 @@ if ($ambientes.Count -eq 0) {
     throw "Nenhum ambiente ativo encontrado para a empresa $idGpecon."
 }
 
+$script:CriouConfiguracao = $false
+$script:IdConfiguracao = 0
+$script:PlanejaConfiguracao = $false
+$aplicacaoConfig = Get-AplicacaoConfiguracao
+if (-not $aplicacaoConfig) {
+    Write-Host 'Aplicacao Configuracao nao encontrada neste Service. Nenhum ambiente de configuracao sera criado.'
+}
+elseif (Test-EmpresasTemConfiguracao -Aplicacao $aplicacaoConfig) {
+    Write-Host 'A empresa ja tem ambiente de configuracao.'
+}
+else {
+    $modeloConfig = Get-ModeloConfiguracao -Aplicacao $aplicacaoConfig
+    if (-not $modeloConfig) {
+        throw 'Nao ha ambiente de Configuracao com conexao ControleSistema para usar como modelo.'
+    }
+    $nomeConfig = ("{0} ({1})" -f [string]$aplicacaoConfig.DescricaoAplicativo, $nomeEmpresa)
+    Write-Host ("Empresa sem ambiente de configuracao. Sera criado {0}, banco {1}, a partir do ambiente {2}." -f $nomeConfig, $modeloConfig.Conexao.NomeBanco, $modeloConfig.Ambiente.IdTcsAmbiente)
+    if ($Confirmar) {
+        $idAmbienteExistente = [int]($ambientes | Select-Object -First 1).IdTcsAmbiente
+        $headerConfig = @{
+            CurrentUser = [string]$alvo.UidUsuario
+            CurrentCompany = $uidEmpresa
+            EconomicGroup = $uidEmpresa
+            Environment = "$idAmbienteExistente"
+        }
+        $ambienteConfig = Add-AmbienteConfiguracao -Aplicacao $aplicacaoConfig -Modelo $modeloConfig -Headers $headerConfig
+        [void]$ambientes.Add($ambienteConfig)
+        $script:CriouConfiguracao = $true
+        $script:IdConfiguracao = [int]$ambienteConfig.IdTcsAmbiente
+    }
+    else {
+        $script:PlanejaConfiguracao = $true
+    }
+}
+
 $ambientesSql = @()
 foreach ($ambiente in ($ambientes | Sort-Object IdTcsAmbiente)) {
-    $filtroConexao = "TcsAmbienteConexao{IdTcsAmbiente#==#" + (Format-SearchInt $ambiente.IdTcsAmbiente) + ";NomeConexao#==#SControleSistema}"
-    $conexao = @(Invoke-LinxGet -Controller 'LinxFrameworkConexao' -Action 'GetTcsAmbienteConexaoByEntitySearchNoAssociations' -EntitySearch $filtroConexao) | Select-Object -First 1
+    $conexao = Get-ConexaoControleSistema -IdTcsAmbiente ([int]$ambiente.IdTcsAmbiente)
     $servidor = ''
     $banco = ''
     $temString = $false
@@ -546,6 +918,17 @@ $padraoId = $null
 $comPadrao = $acessosAlvo | Where-Object { $_.IndicaAcessoPadrao -eq $true -and ($ambientesSql.IdTcsAmbiente -contains [int]$_.IdTcsAmbiente) } | Select-Object -First 1
 if ($comPadrao) { $padraoId = [int]$comPadrao.IdTcsAmbiente }
 if (-not $padraoId) { $padraoId = [int]($ambientesSql | Select-Object -First 1).IdTcsAmbiente }
+$configItem = $null
+if ($aplicacaoConfig) {
+    $configItem = $ambientesSql | Where-Object { [int]$_.IdAplicacao -eq [int]$aplicacaoConfig.IdAplicacao } | Select-Object -First 1
+}
+if ($configItem) {
+    $padraoId = [int]$configItem.IdTcsAmbiente
+    Write-Host "Acesso padrao do admin: ambiente de configuracao $padraoId. O login alvo nao muda."
+}
+elseif ($script:PlanejaConfiguracao) {
+    Write-Host 'Com -Confirmar o acesso padrao do admin passa a ser o ambiente de configuracao novo. O login alvo nao muda.'
+}
 
 $modulosCatalogo = @(Invoke-LinxGet -Controller 'LinxFrameworkModuloAutorizacao' -Action 'GetTcsModuloAutorizacaoNoAssociations')
 $modulosEmpresa = @(Invoke-LinxGet -Controller 'LinxFrameworkEmpresa' -Action 'GetTcsEmpresaModuloByEntitySearchNoAssociations' -EntitySearch ("TcsEmpresaModulo{IdLinx#==#" + (Format-SearchInt $idGpecon) + "}"))
@@ -580,7 +963,7 @@ if ($semReplica.Count -gt 0) {
 }
 
 if (-not $Confirmar) {
-    Write-Host 'SIMULACAO: nada foi gravado. Com -Confirmar as regras saem na empresa de cada ambiente e o cache de modulos e limpo.'
+    Write-Host 'SIMULACAO: nada foi gravado. Com -Confirmar o ambiente de configuracao que faltar e criado, as regras saem na empresa de cada ambiente e o cache de modulos e limpo.'
     return
 }
 
@@ -668,6 +1051,8 @@ if ($semReplica.Count -gt 0) {
 
 }
 
+Add-AcessosAdminFaltantes -Headers $headerSessao
+
 if ($modulosNovos.Count -gt 0) {
     Write-Host "Liberando $($modulosNovos.Count) modulos para a empresa..."
     Save-ModulosEmpresa -Modulos $modulosNovos -Headers $headerSessao -Empresa $empresaGpecon
@@ -728,6 +1113,7 @@ foreach ($ambiente in $ambientesSql) {
         if ($mensagem.Length -gt 500) { $mensagem = $mensagem.Substring(0, 500) }
         Write-Host "Ambiente $($ambiente.IdTcsAmbiente): $mensagem"
     }
+    Save-GrupoModuloPadrao -Ambiente $ambiente -UidUsuario ([string]$criado.UidUsuario)
 }
 
 Clear-UserModulesCache
