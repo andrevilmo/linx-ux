@@ -4,7 +4,8 @@
     Sem -Confirmar o script so le e mostra o que gravaria.
     Com -Confirmar ele grava o login, os acessos de administrador, os modulos da
     empresa e o acesso total aos modulos que a tela de cada ambiente lista.
-    Se o login ja existe, o script nao cria outro: completa so as regras de modulo.
+    Se o login ja existe, o script nao cria outro: completa os modulos da
+    empresa que faltam e as regras de modulo.
     A regra sai com o ID_LINX da empresa do ambiente, e o cache de modulos do
     Service e limpo no final. Sem isso a grade abre vazia.
 
@@ -229,6 +230,70 @@ function Get-IdsModuloEmpresa {
     return $ids
 }
 
+function New-EmpresaPai {
+    param($Empresa)
+    $pai = [ordered]@{
+        '$type' = 'Linx.Framework.BV.Empresa.TcsEmpresaAutenticacao, Linx.Framework.BV'
+        IdLinx = $idGpecon
+        UidEmpresa = $uidEmpresa
+        NomeEmpresa = $nomeEmpresa
+        CnpjCpf = $null
+    }
+    if ($Empresa) {
+        foreach ($prop in @($Empresa.PSObject.Properties)) {
+            if ($prop.Name -in @('$id', '$type', 'entityAspect')) { continue }
+            $valor = $prop.Value
+            if ($null -eq $valor) { continue }
+            if ($valor -is [datetime]) {
+                $pai[$prop.Name] = $valor.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+                continue
+            }
+            $escalar = $valor -is [string] -or $valor -is [bool] -or $valor -is [byte] -or $valor -is [int] -or $valor -is [int64] -or $valor -is [double] -or $valor -is [decimal] -or $valor -is [single] -or $valor -is [guid]
+            if ($escalar) { $pai[$prop.Name] = $valor }
+        }
+        if ($Empresa.PSObject.Properties['CnpjCpf']) { $pai['CnpjCpf'] = $Empresa.CnpjCpf }
+    }
+    $pai['entityAspect'] = New-Aspect -TypeName 'TcsEmpresaAutenticacao:#Linx.Framework.BV.Empresa' -State 'Modified'
+    return $pai
+}
+
+function Save-ModulosEmpresa {
+    param([array]$Modulos, [hashtable]$Headers, $Empresa)
+    if (@($Modulos).Count -eq 0) { return }
+    $pai = New-EmpresaPai -Empresa $Empresa
+    $lote = New-Object System.Collections.Generic.List[object]
+    $tempModulo = -1
+    foreach ($modulo in @($Modulos)) {
+        if ($lote.Count -eq 0) { [void]$lote.Add($pai) }
+        $desc = [string]$modulo.DescModulo
+        if ([string]::IsNullOrWhiteSpace($desc)) { $desc = [string]$modulo.IdModulo }
+        if ($desc.Length -gt 60) { $desc = $desc.Substring(0, 60) }
+        $idAplicativo = 0
+        [void][int]::TryParse("$($modulo.IdTcsAplicativo)", [ref]$idAplicativo)
+        $linha = [ordered]@{
+            '$type' = 'Linx.Framework.BV.Empresa.TcsEmpresaModulo, Linx.Framework.BV'
+            IdTcsEmpresaModulo = $tempModulo
+            IdLinx = $idGpecon
+            IdModulo = [int64]$modulo.IdModulo
+            DescModulo = $desc
+            IdTcsAplicativo = $idAplicativo
+            entityAspect = New-Aspect -TypeName 'TcsEmpresaModulo:#Linx.Framework.BV.Empresa' -State 'Added' -KeyProperty 'IdTcsEmpresaModulo'
+        }
+        if ($modulo.PSObject.Properties['DescricaoAplicativo'] -and -not [string]::IsNullOrWhiteSpace([string]$modulo.DescricaoAplicativo)) {
+            $linha['DescricaoAplicativo'] = [string]$modulo.DescricaoAplicativo
+        }
+        [void]$lote.Add($linha)
+        $tempModulo--
+        if ($lote.Count -ge 41) {
+            [void](Invoke-LinxSave -Controller 'LinxFrameworkEmpresa' -Entities $lote.ToArray() -Headers $Headers)
+            $lote.Clear()
+        }
+    }
+    if ($lote.Count -gt 1) {
+        [void](Invoke-LinxSave -Controller 'LinxFrameworkEmpresa' -Entities $lote.ToArray() -Headers $Headers)
+    }
+}
+
 function Get-ModulosPortalAmbiente {
     param([int]$IdLinx, [int]$IdAplicativo, [array]$Catalogo)
     $permitidos = @{}
@@ -346,6 +411,11 @@ if (-not $alvo) {
 $idGpecon = [int]$alvo.IdLinx
 $uidEmpresa = [string]$alvo.UidEmpresa
 $nomeEmpresa = [string]$alvo.NomeEmpresa
+$empresaGpecon = @(Invoke-LinxGet -Controller 'LinxFrameworkEmpresa' -Action 'GetTcsEmpresaAutenticacaoByEntitySearchNoAssociations' -EntitySearch ("TcsEmpresaAutenticacao{IdLinx#==#" + (Format-SearchInt $idGpecon) + "}")) | Where-Object { [int]$_.IdLinx -eq $idGpecon } | Select-Object -First 1
+if ($empresaGpecon) {
+    if ([string]::IsNullOrWhiteSpace($uidEmpresa)) { $uidEmpresa = [string]$empresaGpecon.UidEmpresa }
+    if ([string]::IsNullOrWhiteSpace($nomeEmpresa)) { $nomeEmpresa = [string]$empresaGpecon.NomeEmpresa }
+}
 if (-not $NomeAdmin) { $NomeAdmin = 'Admin ' + [string]$alvo.NomeUsuario }
 if (-not $Email) { $Email = ($LoginAdmin -replace '[^a-zA-Z0-9\.\-]', '') + '@example.com' }
 if ($Email -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') {
@@ -514,9 +584,17 @@ if (-not $Confirmar) {
     return
 }
 
+$headerSessao = @{
+    CurrentUser = [string]$alvo.UidUsuario
+    CurrentCompany = $uidEmpresa
+    EconomicGroup = $uidEmpresa
+    Environment = "$padraoId"
+}
+
 if ($criado) {
     $idNovo = [int64]$criado.IdUsuario
-    Write-Host "Login $LoginAdmin ja existe. ID_USUARIO=$idNovo. Somente as regras de modulo que faltam serao gravadas."
+    $headerSessao['CurrentUser'] = [string]$criado.UidUsuario
+    Write-Host "Login $LoginAdmin ja existe. ID_USUARIO=$idNovo. Modulos da empresa e regras que faltam serao gravados."
 }
 else {
 $tempUsuario = -1
@@ -560,12 +638,6 @@ foreach ($ambiente in $comReplica) {
     $tempAcesso--
 }
 
-$headerSessao = @{
-    CurrentUser = [string]$alvo.UidUsuario
-    CurrentCompany = $uidEmpresa
-    EconomicGroup = $uidEmpresa
-    Environment = "$padraoId"
-}
 Write-Host 'Gravando o login...'
 [void](Invoke-LinxSave -Controller 'LinxFrameworkUsuarioAutorizacao' -Entities $entidades.ToArray() -Headers $headerSessao)
 $criado = @(Invoke-LinxGet -Controller 'LinxFrameworkUsuarioAutorizacao' -Action 'GetTcsUsuarioAutenticacaoByEntitySearchNoAssociations' -EntitySearch ("TcsUsuarioAutenticacao{NomeAutenticacao#==#" + (Format-SearchText $LoginAdmin) + "}")) | Where-Object { $_.NomeAutenticacao -eq $LoginAdmin } | Select-Object -First 1
@@ -594,31 +666,12 @@ if ($semReplica.Count -gt 0) {
     [void](Invoke-LinxSave -Controller 'LinxFrameworkUsuarioAutorizacao' -Entities $loteAcesso.ToArray() -Headers $headerSessao)
 }
 
-if ($modulosNovos.Count -gt 0) {
-    $empresa = [ordered]@{
-        '$type' = 'Linx.Framework.BV.Empresa.TcsEmpresaAutenticacao, Linx.Framework.BV'
-        IdLinx = $idGpecon
-        UidEmpresa = $uidEmpresa
-        NomeEmpresa = $nomeEmpresa
-        entityAspect = New-Aspect -TypeName 'TcsEmpresaAutenticacao:#Linx.Framework.BV.Empresa' -State 'Unchanged'
-    }
-    $lote = New-Object System.Collections.Generic.List[object]
-    [void]$lote.Add($empresa)
-    $tempModulo = -1
-    foreach ($modulo in $modulosNovos) {
-        $linha = [ordered]@{
-            '$type' = 'Linx.Framework.BV.Empresa.TcsEmpresaModulo, Linx.Framework.BV'
-            IdTcsEmpresaModulo = $tempModulo
-            IdLinx = $idGpecon
-            IdModulo = [int64]$modulo.IdModulo
-            entityAspect = New-Aspect -TypeName 'TcsEmpresaModulo:#Linx.Framework.BV.Empresa' -State 'Added' -KeyProperty 'IdTcsEmpresaModulo'
-        }
-        [void]$lote.Add($linha)
-        $tempModulo--
-    }
-    Write-Host "Liberando $($modulosNovos.Count) modulos para a empresa..."
-    [void](Invoke-LinxSave -Controller 'LinxFrameworkEmpresa' -Entities $lote.ToArray() -Headers $headerSessao)
 }
+
+if ($modulosNovos.Count -gt 0) {
+    Write-Host "Liberando $($modulosNovos.Count) modulos para a empresa..."
+    Save-ModulosEmpresa -Modulos $modulosNovos -Headers $headerSessao -Empresa $empresaGpecon
+    $script:CacheIdsEmpresaModulo.Remove($idGpecon)
 }
 
 foreach ($ambiente in $ambientesSql) {

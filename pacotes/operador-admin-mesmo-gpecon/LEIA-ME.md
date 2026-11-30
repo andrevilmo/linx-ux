@@ -184,7 +184,7 @@ Depois de excluir, o passo 4 pode criar o mesmo nome de novo.
 - A janela diz que a execução de scripts está desabilitada. Rode de novo o comando do passo 2, nesta mesma janela.
 - O endereço na linha `Service:` é `127.0.0.1`. Faltou `-ServiceUrl`.
 - O texto fala em tempo esgotado ou em não resolver o nome. A VPN caiu ou o Service está fora. Pare e teste o endereço no navegador.
-- A simulação está certa e o `-Confirmar` para no meio com texto vermelho. Não rode o de apagar ainda. Copie da linha `Service:` até o fim e encaminhe esse texto. Rodar de novo o de criar, com `-Confirmar`, completa o que faltou quando o login já ficou gravado.
+- A simulação está certa e o `-Confirmar` para no meio com texto vermelho. Não rode o de apagar ainda. Copie da linha `Service:` até o fim e encaminhe esse texto. Se a linha `Admin gravado` já apareceu, rode de novo o de criar com `-Confirmar`. O programa não cria outro login: completa os módulos da empresa e as regras que faltaram.
 - A tela continua cinza depois de limpar os dados do site e entrar de novo. Confira se o login usado é o que começa com `admin.`.
 
 ## O que não fazer
