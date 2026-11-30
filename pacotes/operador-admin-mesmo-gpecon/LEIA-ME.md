@@ -154,8 +154,8 @@ O e-mail gravado, se você não passar outro, é o login admin seguido de `@exam
 
 1. Abra `https://qa-ux-app.linx.com.br/3.11-NT/`.
 2. Entre com o login admin, por exemplo `admin.teste.franqueado`, e com a senha do passo 5.
-3. A primeira aba do admin é o ambiente de Configuração da empresa. Se essa aba não existia, o programa acabou de criá-la. O login alvo continua com a aba que já tinha.
-4. O cartão **Utilitário (Server)** precisa aparecer. Dentro dele, o menu Sistema tem **Usuário (Server)**.
+3. A primeira aba do admin é o ambiente de Configuração da empresa. Se essa aba não existia, o programa acabou de criá-la e gravou o parâmetro GRUPO_MODULO dessa empresa. O login alvo continua com a aba que já tinha.
+4. O cartão **Utilitário (Server)** precisa aparecer. Dentro dele, o menu Sistema tem **Usuário (Server)**. Se a tela disser que não encontrou o parâmetro GRUPO_MODULO, rode de novo o script de criar com `-Confirmar`. Ele completa o parâmetro sem criar outro login.
 
 Se a aba abre e o miolo fica cinza, o navegador ainda está com a lista vazia de um login anterior. Entrar de novo não pede a lista nova. Limpe os dados deste site:
 
