@@ -432,6 +432,8 @@ namespace Linx.Internet.Application.Controllers
             return View();
         }
 
+        private const string PasswordRecoveryPublicMessage = "Se o usuário estiver cadastrado, você receberá um e-mail com o link para redefinir a senha.";
+
         [NoCache]
         [POST("SendPasswordResetLink")]
         public ActionResult SendPasswordResetLink(string userName)
@@ -439,23 +441,23 @@ namespace Linx.Internet.Application.Controllers
             if (string.IsNullOrEmpty(userName))
                 return Json(new { success = false, message = "Informe o usuário." });
 
-            var _serviceBus = ConfigurationManager.AppSettings.GetValue("ServiceBus", "http://localhost:1710");
-            var client = new RestClient(_serviceBus);
-            var request = new RestRequest("LinxFrameworkAutorizacao/SendPasswordResetLink");
-            request.AddParameter("userName", userName, ParameterType.QueryString);
+            try
+            {
+                var _serviceBus = ConfigurationManager.AppSettings.GetValue("ServiceBus", "http://localhost:1710");
+                var client = new RestClient(_serviceBus);
+                var request = new RestRequest("LinxFrameworkAutorizacao/SendPasswordResetLink");
+                request.AddParameter("userName", userName, ParameterType.QueryString);
 
-            var callbackUrl = string.Concat(Request.Url.GetLeftPart(UriPartial.Authority), Url.Content("~/"), "ResetPassword");
-            request.AddParameter("callbackUrl", callbackUrl, ParameterType.QueryString);
+                var callbackUrl = string.Concat(Request.Url.GetLeftPart(UriPartial.Authority), Url.Content("~/"), "ResetPassword");
+                request.AddParameter("callbackUrl", callbackUrl, ParameterType.QueryString);
 
-            var response = client.ExecuteAsGet(request, "GET");
+                client.ExecuteAsGet(request, "GET");
+            }
+            catch
+            {
+            }
 
-            if (response.ErrorException != null)
-                return Json(new { success = false, message = response.ErrorException.Message });
-
-            if (response.StatusCode == HttpStatusCode.OK)
-                return Json(new { success = true, message = "Se o usuário estiver cadastrado, você receberá um e-mail com o link para redefinir a senha." });
-
-            return Json(new { success = false, message = ExtractError(response.Content) });
+            return Json(new { success = true, message = PasswordRecoveryPublicMessage });
         }
 
         [NoCache]

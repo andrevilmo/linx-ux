@@ -19,6 +19,7 @@ namespace Linx.Portal.Controllers
     {
         private const string SessionIdentifiedUser = "PortalLoginIdentifiedUser";
         private const string SessionIdentifiedSso = "PortalLoginIdentifiedSso";
+        private const string PasswordRecoveryPublicMessage = "Se o usuário estiver cadastrado, você receberá um e-mail com o link para redefinir a senha.";
         // Identifier-first: username → GetPortalLoginOptions → password and optional Microsoft SSO.
 
         //
@@ -40,12 +41,22 @@ namespace Linx.Portal.Controllers
             {
                 if (model.RecoverPassword)
                 {
-                    if (ModelState.IsValid)
+                    if (model.UserName.IsNullOrEmpty())
+                    {
+                        ModelState.AddModelError("", "Informe o usuário.".Translate());
+                        return LoginView(model);
+                    }
+
+                    try
                     {
                         Uri uri = new Uri(string.Format("{0}LinxFrameworkAutorizacao/RecoverUserPassword?userName={1}", Utils.GetServiceUrl(), model.UserName));
-                        var result = WebClientHelper.Get(uri);
-                        ViewBag.SuccessMessage = "E-mail enviado com sucesso.".Translate();
+                        WebClientHelper.Get(uri);
                     }
+                    catch
+                    {
+                    }
+
+                    ViewBag.SuccessMessage = PasswordRecoveryPublicMessage.Translate();
                     return LoginView(model);
                 }
 
@@ -252,12 +263,11 @@ namespace Linx.Portal.Controllers
                     Utils.GetServiceUrl(), HttpUtility.UrlEncode(userName), HttpUtility.UrlEncode(callbackUrl)));
                 WebClientHelper.Get(uri);
 
-                // Mensagem genérica para não revelar se o usuário existe.
-                return Json(new { success = true, message = "Se o usuário estiver cadastrado, você receberá um e-mail com o link para redefinir a senha.".Translate() });
+                return Json(new { success = true, message = PasswordRecoveryPublicMessage.Translate() });
             }
-            catch (Exception oException)
+            catch
             {
-                return Json(new { success = false, message = oException.Message });
+                return Json(new { success = true, message = PasswordRecoveryPublicMessage.Translate() });
             }
         }
 

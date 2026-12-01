@@ -157,6 +157,15 @@ namespace Linx.Portal.Controllers
             Session[PortalMfaClient.SessionPending] = pending;
             Session[PortalMfaClient.SessionTicket] = result.Ticket;
             Session[PortalMfaClient.SessionVerified] = PortalMfaClient.VerifiedKey(pending.UidUsuario, pending.IdLinxGpecon);
+
+            string userName = User != null && User.Identity != null ? User.Identity.Name : null;
+            if (!PortalRedirectGuard.IsAllowedForUser(pending.Url, userName, Request, Session))
+            {
+                Session.Remove(PortalMfaClient.SessionPending);
+                TempData["RedirectDenied"] = PortalRedirectGuard.DeniedMessage;
+                return RedirectToAction("Index", "Home", new { showEnvironments = true });
+            }
+
             string loginUrl = Utils.GetPortalUrl();
             return Redirect(PortalMfaClient.BuildApplicationUrl(pending, loginUrl));
         }

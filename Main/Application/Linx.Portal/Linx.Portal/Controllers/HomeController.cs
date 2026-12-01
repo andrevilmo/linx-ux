@@ -21,7 +21,12 @@ namespace Linx.Portal.Controllers
                 return RedirectToAction("Login", "Account", new RouteValueDictionary { { "formulario", Request["formulario"] }, { "supportMode", Request["supportMode"] } });
             }
 
-            if (TempData["MfaError"] != null)
+            if (TempData["RedirectDenied"] != null)
+            {
+                ViewBag.Error = TempData["RedirectDenied"];
+                ViewBag.ErrorTitle = PortalRedirectGuard.DeniedMessage;
+            }
+            else if (TempData["MfaError"] != null)
             {
                 ViewBag.Error = TempData["MfaError"];
                 ViewBag.ErrorTitle = "Não foi possível continuar o acesso (MFA).";
@@ -53,6 +58,7 @@ namespace Linx.Portal.Controllers
                     throw new Exception(ErrorMessage(result.Content, result.StatusDescription));
 
                 var users = JsonConvert.DeserializeObject<LoggedUser[]>(result.Content);
+                PortalRedirectGuard.RememberApplicationUrls(Session, users);
                 LoggedUser usr = users.FirstOrDefault();
 
                 if (!showEnvironments)
@@ -170,8 +176,20 @@ namespace Linx.Portal.Controllers
 
         private ActionResult RedirectToApplication(MfaPendingRedirect pending)
         {
+            string userName = User != null && User.Identity != null ? User.Identity.Name : null;
+            if (pending == null || !PortalRedirectGuard.IsAllowedForUser(pending.Url, userName, Request, Session))
+                return DeniedApplicationRedirect();
+
             string loginUrl = Utils.GetPortalUrl();
             return Redirect(PortalMfaClient.BuildApplicationUrl(pending, loginUrl));
+        }
+
+        private ActionResult DeniedApplicationRedirect()
+        {
+            if (Session != null)
+                Session.Remove(PortalMfaClient.SessionPending);
+            TempData["RedirectDenied"] = PortalRedirectGuard.DeniedMessage;
+            return RedirectToAction("Index", "Home", new { showEnvironments = true });
         }
 
         private string ErrorMessage(string content, string statusDescription)
