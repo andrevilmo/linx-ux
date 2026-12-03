@@ -461,6 +461,8 @@ namespace Linx.Framework.BV.Autorizacao
 
         }
 
+        public const string PasswordRecoveryPublicMessage = "Se o usuário estiver cadastrado, você receberá um e-mail com o link para redefinir a senha.";
+
         [Invoke(HasSideEffects = true)]
         public bool RecoverUserPassword(string userName)
         {
@@ -468,21 +470,18 @@ namespace Linx.Framework.BV.Autorizacao
             TcsUsuarioAutenticacao usuario = ds.GetTcsUsuarioAutenticacaoNoAssociations().Where(i => i.NomeAutenticacao == userName).FirstOrDefault();
 
             if (usuario.IsNullOrEmpty())
-            {
-                throw new DomainException(String.Format("{0} - {1}", ErrorConstants._UserNotFound.Code, ErrorConstants._UserNotFound.Message));
-            }
+                return true;
 
             if (usuario.AutenticacaoWindows)
-            {
-                throw new DomainException(String.Format("{0} - {1}", ErrorConstants._UserHasWindowsAuthentication.Code, ErrorConstants._UserHasWindowsAuthentication.Message));
-            }
+                return true;
 
             MembershipUser user = Membership.GetUser(userName);
 
             if (user.IsNullOrEmpty())
-            {
-                throw new DomainException(String.Format("{0} - {1}", ErrorConstants._UserNotFound.Code, ErrorConstants._UserNotFound.Message));
-            }
+                return true;
+
+            if (!ComplexPasswordGenerator.IsValidEmail(usuario.Email))
+                return true;
 
             // Archive current hash before Membership reset (system-generated password).
             this.ValidateAndArchivePasswordHistory(userName, newPassword: null, enforceHistory: false);
@@ -492,9 +491,7 @@ namespace Linx.Framework.BV.Autorizacao
                 string password = user.ResetPassword("Dog");
 
                 if (usuario.IsNullOrEmpty())
-                {
-                    throw new DomainException(String.Format("{0} - {1}", ErrorConstants._UserNotFound.Code, ErrorConstants._UserNotFound.Message));
-                }
+                    return true;
 
                 TcsUsuarioAutenticacao usuarioOld = new TcsUsuarioAutenticacao();
                 usuarioOld.CopyInstanceFrom(usuario);
@@ -610,21 +607,18 @@ namespace Linx.Framework.BV.Autorizacao
             TcsUsuarioAutenticacao usuario = ds.GetTcsUsuarioAutenticacaoNoAssociations().Where(i => i.NomeAutenticacao == userName).FirstOrDefault();
 
             if (usuario.IsNullOrEmpty())
-            {
-                throw new DomainException(String.Format("{0} - {1}", ErrorConstants._UserNotFound.Code, ErrorConstants._UserNotFound.Message));
-            }
+                return true;
 
             if (usuario.AutenticacaoWindows)
-            {
-                throw new DomainException(String.Format("{0} - {1}", ErrorConstants._UserHasWindowsAuthentication.Code, ErrorConstants._UserHasWindowsAuthentication.Message));
-            }
+                return true;
 
             MembershipUser user = Membership.GetUser(userName);
 
             if (user.IsNullOrEmpty())
-            {
-                throw new DomainException(String.Format("{0} - {1}", ErrorConstants._UserNotFound.Code, ErrorConstants._UserNotFound.Message));
-            }
+                return true;
+
+            if (!ComplexPasswordGenerator.IsValidEmail(usuario.Email))
+                return true;
 
             string token = GeneratePasswordResetToken(userName, user);
 

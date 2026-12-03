@@ -209,10 +209,19 @@ namespace Linx.Framework.BV.WebAPI.DS.Controllers
         }
 
         [Route("RecoverUserPassword"), System.Web.Http.HttpGet()]
-        public bool RecoverUserPassword(string userName)
+        public HttpResponseMessage RecoverUserPassword(string userName)
         {
-            AutorizacaoDomainService context = new AutorizacaoDomainService();
-            return context.RecoverUserPassword(userName);
+            try
+            {
+                AutorizacaoDomainService context = new AutorizacaoDomainService();
+                context.RecoverUserPassword(userName);
+            }
+            catch
+            {
+                // A frase pública não muda se o usuário existe, é Windows ou o envio falha.
+            }
+
+            return PasswordRecoveryResponse();
         }
 
         [Route("SendRandomUserPassword"), System.Web.Http.HttpGet()]
@@ -223,10 +232,29 @@ namespace Linx.Framework.BV.WebAPI.DS.Controllers
         }
 
         [Route("SendPasswordResetLink"), System.Web.Http.HttpGet()]
-        public bool SendPasswordResetLink(string userName, string callbackUrl)
+        public HttpResponseMessage SendPasswordResetLink(string userName, string callbackUrl)
         {
-            AutorizacaoDomainService context = new AutorizacaoDomainService();
-            return context.SendPasswordResetLink(userName, callbackUrl);
+            try
+            {
+                AutorizacaoDomainService context = new AutorizacaoDomainService();
+                context.SendPasswordResetLink(userName, callbackUrl);
+            }
+            catch
+            {
+                // A frase pública não muda se o usuário existe, é Windows ou o envio falha.
+            }
+
+            return PasswordRecoveryResponse();
+        }
+
+        private HttpResponseMessage PasswordRecoveryResponse()
+        {
+            HttpResponseMessage response = new HttpResponseMessage(HttpStatusCode.OK);
+            response.Content = new StringContent(
+                AutorizacaoDomainService.PasswordRecoveryPublicMessage,
+                System.Text.Encoding.UTF8,
+                "text/plain");
+            return response;
         }
 
         [Route("ValidatePasswordResetToken"), System.Web.Http.HttpGet()]
