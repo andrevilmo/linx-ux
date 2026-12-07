@@ -34,6 +34,21 @@ rdp_keyboard_layout=00010416
 
 Na UI: **Preferências → RDP** → marcar **Use client keyboard mapping** e layout **Portuguese (Brazilian ABNT2)**.
 
+## Ícone na barra de tarefas
+
+```bash
+cd ~/Downloads   # ou a pasta onde salvou o pacote
+bash install-aws-windows-icon.sh
+```
+
+Depois: menu de aplicativos → procure **AWS Windows** → botão direito → **Adicionar aos favoritos** / **Fixar na barra**.
+
+O atalho roda:
+
+`xfreerdp3 /v:18.231.155.145 /u:administrator /cert:ignore /kbd:layout:0x00010416 +grab-keyboard /mouse:grab:on /f`
+
+Sair da tela cheia: **Ctrl direito**, depois **Ctrl+Alt+Enter**.
+
 ## Caminho confiável (igual ao que já funciona)
 
 ```bash
@@ -42,7 +57,7 @@ aws-windows-rdp
 bash AWS-Windows-xfreerdp.sh
 ```
 
-Também fica o ícone **AWS Windows (xfreerdp)** no menu de aplicativos.
+Também fica o ícone **AWS Windows** no menu de aplicativos.
 
 Host: `18.231.155.145:3389` · usuário `administrator`.
 
