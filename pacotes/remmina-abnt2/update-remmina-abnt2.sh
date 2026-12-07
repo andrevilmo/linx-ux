@@ -41,7 +41,7 @@ fi
 # Avoid rdp_map_hardware_keycode (crashes some Remmina builds).
 SETTINGS=(
   "rdp_use_client_keymap=1"
-  "rdp_keyboard_layout=0x00010416"
+  "rdp_keyboard_layout=00010416"
   "keyboardhook=1"
   "keyboard_grab=1"
   "rdp_kbd_remap="
@@ -127,8 +127,8 @@ if [[ -f "$PREF" ]]; then
   fi
   # hostkey / grab = Right Super (avoid eating Ctrl)
   for pair in \
-    "rdp_use_client_keymap=true" \
-    "rdp_keyboard_layout=0x00010416" \
+    "rdp_use_client_keymap=1" \
+    "rdp_keyboard_layout=00010416" \
     "keyboardhook=1" \
     "keyboard_grab=1" \
     "hostkey=65516" \

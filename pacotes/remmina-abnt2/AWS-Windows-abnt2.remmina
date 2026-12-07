@@ -23,11 +23,9 @@ microphone=0
 shareprinter=0
 sharesmartcard=0
 disableclipboard=0
-# xfreerdp works with /kbd:layout:0x00010416 +grab-keyboard.
-# Remmina often drops Shift in scancode mode; client keymap sends the
-# local keysym (@) instead — same result as a working local ABNT2 Shift+2.
-rdp_use_client_keymap=1
-rdp_keyboard_layout=0x00010416
-keyboard_grab=1
-keyboardhook=1
-notes_text=Igual xfreerdp: layout ABNT2 + grab. Client keymap ON para o Shift nao se perder no Remmina.
+# Keyboard is controlled by GLOBAL remmina.pref (not these lines):
+#   rdp_use_client_keymap=1
+#   rdp_keyboard_layout=00010416
+# Remmina does not support FreeRDP +grab-keyboard; use aws-windows-rdp if needed.
+rdp_keyboard_layout=00010416
+notes_text=Prefs globais: rdp_use_client_keymap=1 e layout 00010416. Se Shift falhar, use aws-windows-rdp (xfreerdp3).
