@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AWS Windows via xfreerdp3.
-# Do NOT pass /d:  — an empty domain makes FreeRDP ask for domain and password.
-# Local account: username only + NTLM (Kerberos would also pop a credential dialog).
+# Do not pass /d: — an empty domain makes FreeRDP ask for domain and password.
+# Do not use /args-from:file: — older clients open that string as a literal path.
 set -euo pipefail
 
 HOST="${1:-18.231.155.145}"
@@ -26,22 +26,20 @@ else
   exit 1
 fi
 
-ARGS="$(mktemp /tmp/aws-windows-rdp.XXXXXX)"
-chmod 600 "$ARGS"
-# shellcheck disable=SC2064
-trap 'rm -f "$ARGS"' EXIT
+args=(
+  "/v:${HOST}"
+  "/u:${USER_NAME}"
+  "/p:${PASSWORD}"
+  /cert:ignore
+  +grab-keyboard
+  /mouse:grab:on
+  /f
+  "${KBD}"
+  "/t:AWS Windows"
+)
 
-cat > "$ARGS" <<EOF
-/v:${HOST}
-/u:${USER_NAME}
-/p:${PASSWORD}
-/cert:ignore
-/auth-pkg-list:ntlm
-+grab-keyboard
-/mouse:grab:on
-/f
-${KBD}
-/t:AWS Windows
-EOF
+if "$BIN" /help 2>&1 | grep -q '/auth-pkg-list'; then
+  args+=(/auth-pkg-list:ntlm)
+fi
 
-exec "$BIN" "/args-from:file:${ARGS}"
+exec "$BIN" "${args[@]}"
