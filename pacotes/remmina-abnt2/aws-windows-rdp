@@ -2,6 +2,8 @@
 # AWS Windows via xfreerdp3.
 # Do not pass /d: — an empty domain makes FreeRDP ask for domain and password.
 # Do not use /args-from:file: — older clients open that string as a literal path.
+# Detach from the panel launcher. With StartupNotify, the dock kills the
+# session as soon as the launcher process returns or a short-lived child exits.
 set -euo pipefail
 
 HOST="${1:-18.231.155.145}"
@@ -14,11 +16,25 @@ if [[ -f "$ENV_FILE" ]]; then
   source "$ENV_FILE"
 fi
 
+LOG_DIR="${HOME}/.cache"
+LOG="${LOG_DIR}/aws-windows-rdp.log"
+mkdir -p "$LOG_DIR"
+
+if [[ "${AWS_RDP_CHILD:-}" != 1 ]]; then
+  export AWS_RDP_CHILD=1
+  {
+    echo "=== $(date -Is) launcher ==="
+  } >>"$LOG"
+  if setsid -f "$0" "$@" >>"$LOG" 2>&1 </dev/null; then
+    exit 0
+  fi
+fi
+
 if command -v xfreerdp3 >/dev/null 2>&1; then
-  BIN=xfreerdp3
+  BIN="$(command -v xfreerdp3)"
   KBD="/kbd:layout:0x00010416"
 elif command -v xfreerdp >/dev/null 2>&1; then
-  BIN=xfreerdp
+  BIN="$(command -v xfreerdp)"
   KBD="/kbd:0x00010416"
 else
   zenity --error --text="xfreerdp3 nao encontrado.\nInstale: sudo apt install -y freerdp3-x11" 2>/dev/null \
@@ -26,6 +42,8 @@ else
   exit 1
 fi
 
+# Same flags as the command that already stays open, plus the password.
+# No /d, no /args-from, no extra title (a space in /t: makes some builds exit).
 args=(
   "/v:${HOST}"
   "/u:${USER_NAME}"
@@ -35,11 +53,22 @@ args=(
   /mouse:grab:on
   /f
   "${KBD}"
-  "/t:AWS Windows"
 )
 
-if "$BIN" /help 2>&1 | grep -q '/auth-pkg-list'; then
+if "$BIN" /help 2>/dev/null | grep -q '/auth-pkg-list'; then
   args+=(/auth-pkg-list:ntlm)
 fi
 
-exec "$BIN" "${args[@]}"
+echo "=== $(date -Is) connect ===" >>"$LOG"
+start=$(date +%s)
+set +e
+"$BIN" "${args[@]}" >>"$LOG" 2>&1
+code=$?
+set -e
+elapsed=$(( $(date +%s) - start ))
+
+if (( code != 0 && elapsed < 5 )); then
+  tail=$(tail -n 20 "$LOG" | tr -cd '\11\12\15\40-\176')
+  zenity --error --width=480 --text="AWS Windows fechou ao abrir.\n\n${tail}" 2>/dev/null || true
+fi
+exit "$code"
