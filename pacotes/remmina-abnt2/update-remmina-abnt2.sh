@@ -36,13 +36,14 @@ if pgrep -x remmina >/dev/null 2>&1; then
   sleep 2
 fi
 
-# key=value settings applied to every RDP profile
-# Avoid rdp_map_hardware_keycode / keyboard_grab=1 — crash Remmina on some builds.
+# Match working xfreerdp: /kbd:layout:0x00010416 +grab-keyboard
+# Remmina drops Shift in pure scancode mode → use client keymap (local @).
+# Avoid rdp_map_hardware_keycode (crashes some Remmina builds).
 SETTINGS=(
-  "rdp_use_client_keymap=0"
+  "rdp_use_client_keymap=1"
   "rdp_keyboard_layout=0x00010416"
-  "keyboardhook=2"
-  "keyboard_grab=0"
+  "keyboardhook=1"
+  "keyboard_grab=1"
   "rdp_kbd_remap="
   "security=negotiate"
   "tls-seclevel=0"
@@ -126,10 +127,10 @@ if [[ -f "$PREF" ]]; then
   fi
   # hostkey / grab = Right Super (avoid eating Ctrl)
   for pair in \
-    "rdp_use_client_keymap=false" \
+    "rdp_use_client_keymap=true" \
     "rdp_keyboard_layout=0x00010416" \
-    "keyboardhook=2" \
-    "keyboard_grab=0" \
+    "keyboardhook=1" \
+    "keyboard_grab=1" \
     "hostkey=65516" \
     "shortcutkey_grab=65516" \
     "grab_color_switch=true"

@@ -5,7 +5,6 @@ protocol=RDP
 server=18.231.155.145:3389
 username=administrator
 password=
-# Minimal stable profile (avoids options that crash some Remmina/FreeRDP builds)
 security=negotiate
 tls-seclevel=0
 cert_ignore=1
@@ -24,9 +23,11 @@ microphone=0
 shareprinter=0
 sharesmartcard=0
 disableclipboard=0
-# Keyboard: ABNT2. Do NOT set rdp_map_hardware_keycode here (crashes some builds).
-rdp_use_client_keymap=0
+# xfreerdp works with /kbd:layout:0x00010416 +grab-keyboard.
+# Remmina often drops Shift in scancode mode; client keymap sends the
+# local keysym (@) instead — same result as a working local ABNT2 Shift+2.
+rdp_use_client_keymap=1
 rdp_keyboard_layout=0x00010416
-keyboard_grab=0
-keyboardhook=2
-notes_text=Perfil estavel. Se Remmina fechar, rode: G_MESSAGES_DEBUG=all remmina -c este-arquivo 2>&1 | tee remmina.log
+keyboard_grab=1
+keyboardhook=1
+notes_text=Igual xfreerdp: layout ABNT2 + grab. Client keymap ON para o Shift nao se perder no Remmina.

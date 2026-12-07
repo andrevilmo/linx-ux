@@ -24,6 +24,25 @@ bash update-remmina-abnt2.sh
 
 Host: `18.231.155.145` (porta 3389). Usuário: `administrator`.
 
+## Shift+2 vira `2` no Remmina, mas no xfreerdp vira `@`
+
+O xfreerdp manda o Shift (`+grab-keyboard`). O Remmina, em modo scancode, costuma perder o Shift.
+
+No perfil use:
+
+```ini
+rdp_use_client_keymap=1
+rdp_keyboard_layout=0x00010416
+keyboard_grab=1
+keyboardhook=1
+```
+
+Isso faz o Remmina enviar o caractere local `@` (como o seu teclado ABNT2 já gera) e captura o teclado como o xfreerdp.
+
+Depois de conectar, se ainda falhar: clique na sessão e aperte **Super direito** uma vez (captura; borda verde).
+
+Confirme no Linux local: `setxkbmap -query` deve mostrar `layout: br`.
+
 ## Se o Remmina fecha ao abrir AWS Windows
 
 Isso quase sempre é **crash do plugin RDP**, não “desconectar”.
