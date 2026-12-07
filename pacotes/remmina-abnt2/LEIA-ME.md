@@ -45,3 +45,29 @@ bash AWS-Windows-xfreerdp.sh
 Também fica o ícone **AWS Windows (xfreerdp)** no menu de aplicativos.
 
 Host: `18.231.155.145:3389` · usuário `administrator`.
+
+## Ctrl+A (selecionar tudo) não funciona
+
+No **Remmina** isso é esperado: ele não faz `+grab-keyboard`, então o Ctrl muitas vezes fica no Linux/Remmina e não chega no Windows.
+
+Use o **xfreerdp3**:
+
+```bash
+xfreerdp3 /v:18.231.155.145 /u:administrator /cert:ignore \
+  /kbd:layout:0x00010416 +grab-keyboard /mouse:grab:on
+```
+
+Depois de conectar:
+
+1. Clique **uma vez** dentro da área do Windows (foco na sessão).
+2. Confirme que o teclado está capturado (`+grab-keyboard`).
+3. Só então teste **Ctrl+A**.
+
+Se o Ctrl ainda for engolido no Linux (ex.: atalho do GNOME), rode em tela cheia:
+
+```bash
+xfreerdp3 /v:18.231.155.145 /u:administrator /cert:ignore \
+  /kbd:layout:0x00010416 +grab-keyboard /mouse:grab:on /f
+```
+
+No Remmina, se insistir: **Preferências → RDP** com `rdp_use_client_keymap=1`, tecla anfitriã **não** pode ser Ctrl (use Super), e depois de conectar aperte a tecla de **capturar teclado**. Mesmo assim o Ctrl+A costuma falhar — prefira xfreerdp.
