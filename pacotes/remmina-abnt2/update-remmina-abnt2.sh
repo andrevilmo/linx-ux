@@ -37,13 +37,17 @@ if pgrep -x remmina >/dev/null 2>&1; then
 fi
 
 # key=value settings applied to every RDP profile
+# Avoid rdp_map_hardware_keycode / keyboard_grab=1 — crash Remmina on some builds.
 SETTINGS=(
   "rdp_use_client_keymap=0"
-  "rdp_map_hardware_keycode=1"
   "rdp_keyboard_layout=0x00010416"
-  "keyboard_grab=1"
-  "keyboardhook=1"
+  "keyboardhook=2"
+  "keyboard_grab=0"
   "rdp_kbd_remap="
+  "security=negotiate"
+  "tls-seclevel=0"
+  "cert_ignore=1"
+  "ignore-tls-errors=1"
 )
 
 set_kv() {
@@ -106,6 +110,10 @@ for f in "${files[@]}"; do
     value="${pair#*=}"
     set_kv "$f" "$key" "$value"
   done
+  # Drop crashy key if an older run added it
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    grep -v '^rdp_map_hardware_keycode=' "$f" > "${f}.tmp" && mv "${f}.tmp" "$f"
+  fi
   updated=$((updated + 1))
 done
 
@@ -120,9 +128,8 @@ if [[ -f "$PREF" ]]; then
   for pair in \
     "rdp_use_client_keymap=false" \
     "rdp_keyboard_layout=0x00010416" \
-    "keyboardhook=1" \
-    "keyboard_grab=1" \
-    "rdp_map_hardware_keycode=1" \
+    "keyboardhook=2" \
+    "keyboard_grab=0" \
     "hostkey=65516" \
     "shortcutkey_grab=65516" \
     "grab_color_switch=true"
@@ -131,6 +138,9 @@ if [[ -f "$PREF" ]]; then
     value="${pair#*=}"
     set_kv "$PREF" "$key" "$value"
   done
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    grep -v '^rdp_map_hardware_keycode=' "$PREF" > "${PREF}.tmp" && mv "${PREF}.tmp" "$PREF"
+  fi
 fi
 
 echo

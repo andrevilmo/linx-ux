@@ -5,23 +5,58 @@ Arquivos para o **seu Linux** (não use Remmina dentro do navegador/noVNC).
 ## Download
 
 - `update-remmina-abnt2.sh` — atualiza todos os `~/.local/share/remmina/*.remmina`
-- `AWS-Windows-abnt2.remmina` — perfil RDP do host AWS Windows
+- `AWS-Windows-abnt2.remmina` — perfil RDP estável do host AWS Windows
 - `AWS-Windows-xfreerdp.sh` — atalho xfreerdp3/xfreerdp
+- `debug-remmina-aws.sh` — abre o perfil e grava log se o Remmina fechar
 
 ## Uso
 
 ```bash
 # 1) Fechar o Remmina
-# 2) Atualizar todos os perfis RDP
+# 2) Copiar o perfil estável
+cp AWS-Windows-abnt2.remmina ~/.local/share/remmina/
+
+# 3) (Opcional) atualizar outros perfis RDP
 bash update-remmina-abnt2.sh
 
-# 3) Perfil AWS (opcional)
-cp AWS-Windows-abnt2.remmina ~/.local/share/remmina/
-# edite usuario/senha no Remmina
+# 4) Abrir pelo Remmina e preencher a senha do administrator
+```
 
-# 4) Ou xfreerdp
+Host: `18.231.155.145` (porta 3389). Usuário: `administrator`.
+
+## Se o Remmina fecha ao abrir AWS Windows
+
+Isso quase sempre é **crash do plugin RDP**, não “desconectar”.
+
+1. Feche o Remmina.
+2. Remova opções que derrubam builds antigas no perfil antigo:
+
+```bash
+f="$HOME/.local/share/remmina/"*AWS*.remmina
+# se houver vários, ajuste o nome
+sed -i '/^rdp_map_hardware_keycode=/d' $f
+sed -i 's/^keyboard_grab=.*/keyboard_grab=0/' $f
+```
+
+3. Ou substitua pelo perfil novo deste pacote (`AWS-Windows-abnt2.remmina`).
+4. Rode com log:
+
+```bash
+bash debug-remmina-aws.sh
+# ou:
+G_MESSAGES_DEBUG=all remmina -c ~/.local/share/remmina/AWS-Windows-abnt2.remmina 2>&1 | tee ~/remmina-aws.log
+```
+
+5. Alternativa sem Remmina:
+
+```bash
+sudo apt install -y freerdp3-x11   # ou freerdp2-x11
+bash AWS-Windows-xfreerdp.sh
+```
+
+## xfreerdp
+
+```bash
 bash AWS-Windows-xfreerdp.sh
 # ou: bash AWS-Windows-xfreerdp.sh 18.231.155.145 administrator
 ```
-
-Host: `18.231.155.145` (porta 3389).
