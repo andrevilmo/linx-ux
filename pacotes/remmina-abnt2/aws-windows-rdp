@@ -1,39 +1,47 @@
 #!/usr/bin/env bash
-# AWS Windows RDP via xfreerdp3 (ABNT2 + grab + fullscreen)
+# AWS Windows via xfreerdp3.
+# Do NOT pass /d:  — an empty domain makes FreeRDP ask for domain and password.
+# Local account: username only + NTLM (Kerberos would also pop a credential dialog).
 set -euo pipefail
 
 HOST="${1:-18.231.155.145}"
 USER_NAME="${2:-administrator}"
-DOMAIN="${AWS_WINDOWS_DOMAIN-}"          # blank by default
 PASSWORD="${AWS_WINDOWS_PASSWORD-Solong@3320}"
 
-# Optional override file (not required)
 ENV_FILE="${HOME}/.config/aws-windows-rdp.env"
 if [[ -f "$ENV_FILE" ]]; then
   # shellcheck disable=SC1090
   source "$ENV_FILE"
 fi
 
-COMMON=(
-  /v:"$HOST"
-  /u:"$USER_NAME"
-  /d:"$DOMAIN"
-  /p:"$PASSWORD"
-  /cert:ignore
-  +grab-keyboard
-  /mouse:grab:on
-  /f
-  /t:"AWS Windows"
-)
-
 if command -v xfreerdp3 >/dev/null 2>&1; then
-  exec xfreerdp3 "${COMMON[@]}" /kbd:layout:0x00010416
+  BIN=xfreerdp3
+  KBD="/kbd:layout:0x00010416"
+elif command -v xfreerdp >/dev/null 2>&1; then
+  BIN=xfreerdp
+  KBD="/kbd:0x00010416"
+else
+  zenity --error --text="xfreerdp3 nao encontrado.\nInstale: sudo apt install -y freerdp3-x11" 2>/dev/null \
+    || echo "Install: sudo apt install -y freerdp3-x11" >&2
+  exit 1
 fi
 
-if command -v xfreerdp >/dev/null 2>&1; then
-  exec xfreerdp "${COMMON[@]}" /kbd:0x00010416
-fi
+ARGS="$(mktemp /tmp/aws-windows-rdp.XXXXXX)"
+chmod 600 "$ARGS"
+# shellcheck disable=SC2064
+trap 'rm -f "$ARGS"' EXIT
 
-zenity --error --text="xfreerdp3 nao encontrado.\nInstale: sudo apt install -y freerdp3-x11" 2>/dev/null \
-  || echo "Install: sudo apt install -y freerdp3-x11" >&2
-exit 1
+cat > "$ARGS" <<EOF
+/v:${HOST}
+/u:${USER_NAME}
+/p:${PASSWORD}
+/cert:ignore
+/auth-pkg-list:ntlm
++grab-keyboard
+/mouse:grab:on
+/f
+${KBD}
+/t:AWS Windows
+EOF
+
+exec "$BIN" "/args-from:file:${ARGS}"
