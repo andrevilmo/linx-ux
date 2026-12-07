@@ -36,6 +36,14 @@ if [[ -d "$DESKTOP_DIR" ]]; then
   command -v gio >/dev/null 2>&1 && gio set "$DESKTOP_DIR/$ICON_NAME" metadata::trusted true 2>/dev/null || true
 fi
 
+# Local credentials (domain blank)
+mkdir -p "${HOME}/.config"
+cat > "${HOME}/.config/aws-windows-rdp.env" <<EOF
+DOMAIN=
+PASSWORD=Solong@3320
+EOF
+chmod 600 "${HOME}/.config/aws-windows-rdp.env"
+
 # Refresh application database
 command -v update-desktop-database >/dev/null 2>&1 \
   && update-desktop-database "$APP_DIR" 2>/dev/null || true

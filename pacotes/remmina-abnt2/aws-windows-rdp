@@ -1,31 +1,37 @@
 #!/usr/bin/env bash
-# AWS Windows RDP via xfreerdp3 (ABNT2 + modifiers + fullscreen)
+# AWS Windows RDP via xfreerdp3 (ABNT2 + grab + fullscreen)
 set -euo pipefail
 
 HOST="${1:-18.231.155.145}"
 USER_NAME="${2:-administrator}"
+DOMAIN="${AWS_WINDOWS_DOMAIN-}"          # blank by default
+PASSWORD="${AWS_WINDOWS_PASSWORD-Solong@3320}"
+
+# Optional override file (not required)
+ENV_FILE="${HOME}/.config/aws-windows-rdp.env"
+if [[ -f "$ENV_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+fi
+
+COMMON=(
+  /v:"$HOST"
+  /u:"$USER_NAME"
+  /d:"$DOMAIN"
+  /p:"$PASSWORD"
+  /cert:ignore
+  +grab-keyboard
+  /mouse:grab:on
+  /f
+  /t:"AWS Windows"
+)
 
 if command -v xfreerdp3 >/dev/null 2>&1; then
-  exec xfreerdp3 \
-    /v:"$HOST" \
-    /u:"$USER_NAME" \
-    /cert:ignore \
-    /kbd:layout:0x00010416 \
-    +grab-keyboard \
-    /mouse:grab:on \
-    /f \
-    /t:"AWS Windows"
+  exec xfreerdp3 "${COMMON[@]}" /kbd:layout:0x00010416
 fi
 
 if command -v xfreerdp >/dev/null 2>&1; then
-  exec xfreerdp \
-    /v:"$HOST" \
-    /u:"$USER_NAME" \
-    /cert:ignore \
-    /kbd:0x00010416 \
-    +grab-keyboard \
-    /f \
-    /t:"AWS Windows"
+  exec xfreerdp "${COMMON[@]}" /kbd:0x00010416
 fi
 
 zenity --error --text="xfreerdp3 nao encontrado.\nInstale: sudo apt install -y freerdp3-x11" 2>/dev/null \
