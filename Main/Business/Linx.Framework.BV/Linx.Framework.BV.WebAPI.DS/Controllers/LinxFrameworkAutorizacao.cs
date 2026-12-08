@@ -208,6 +208,13 @@ namespace Linx.Framework.BV.WebAPI.DS.Controllers
             return context.AuthenticateUser(authenticatedUser, applicationId, companyId, accessGroupId, environmentId);
         }
 
+        [Route("IsPasswordExpired"), System.Web.Http.HttpGet()]
+        public bool IsPasswordExpired(Guid userUid)
+        {
+            AutorizacaoDomainService context = new AutorizacaoDomainService();
+            return context.IsPasswordExpired(userUid);
+        }
+
         [Route("RecoverUserPassword"), System.Web.Http.HttpGet()]
         public HttpResponseMessage RecoverUserPassword(string userName)
         {

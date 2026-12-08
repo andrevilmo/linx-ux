@@ -189,9 +189,40 @@ namespace Linx.Framework.BV.Autorizacao
             };
         }
 
+        [Invoke(HasSideEffects = false)]
+        public bool IsPasswordExpired(Guid userUid)
+        {
+            return this.ReadPasswordExpired(userUid);
+        }
+
+        private bool ReadPasswordExpired(Guid userUid)
+        {
+            if (userUid == Guid.Empty)
+                return false;
+
+            var usuario = (from result in this.DbContext.TCS_USUARIO_AUTENTICACAO
+                           where result.UID_USUARIO == userUid
+                           select new { result.AUTENTICACAO_WINDOWS, result.DATA_EXPIRACAO_SENHA }).FirstOrDefault();
+
+            if (usuario == null)
+                return false;
+
+            return PasswordExpiration.IsExpired(usuario.AUTENTICACAO_WINDOWS, usuario.DATA_EXPIRACAO_SENHA);
+        }
+
+        private void RejectIfPasswordExpired(Guid userUid)
+        {
+            if (this.ReadPasswordExpired(userUid))
+                throw new DomainException(PasswordExpiration.ExpiredError());
+        }
+
         [Invoke(HasSideEffects = true)]
         public bool ValidateToken(Guid userUid, Guid authorizationToken, Guid applicationUid, Guid companyUid, Guid accessGroupUid, int environmentId)
         {
+            // Expired password: the login token stays issued so the change dialog can open,
+            // and ChangeUserPassword does not call ValidateToken. Every other call stops here.
+            this.RejectIfPasswordExpired(userUid);
+
             List<Acesso> TokenList = WebCacheHelper.GetWebCache<List<Acesso>>(userUid.ToString());
 
             //Se n�o encontrou informa��es de Login no Cache

@@ -347,8 +347,37 @@ namespace Linx.Internet.Application.Controllers
         [POST("UpdateExpiration")]
         public void UpdateExpiration()
         {
+            var loginInfo = this.Session["loginInfo"] as LoginInfo;
+            if (loginInfo == null || loginInfo.UidUsuario == Guid.Empty)
+                return;
+
+            if (!ServiceConfirmsPasswordCurrent(loginInfo.UidUsuario))
+                return;
+
             this.Session["Expiracao"] = false;
             this.Session["PasswordChangeOnly"] = false;
+        }
+
+        private bool ServiceConfirmsPasswordCurrent(Guid userUid)
+        {
+            try
+            {
+                var serviceBus = System.Configuration.ConfigurationManager.AppSettings.GetValue("ServiceBus", "http://localhost:1710");
+                var client = new RestClient(serviceBus);
+                var request = new RestRequest("LinxFrameworkAutorizacao/IsPasswordExpired");
+                request.AddParameter("userUid", userUid, ParameterType.QueryString);
+                var response = client.ExecuteAsGet(request, "GET");
+
+                if (response.ErrorException != null || response.StatusCode != HttpStatusCode.OK)
+                    return false;
+
+                var body = (response.Content ?? string.Empty).Trim().Trim('"');
+                return string.Equals(body, "false", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         [NoCache]

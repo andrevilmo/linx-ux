@@ -1,0 +1,30 @@
+---
+description: Use when the agent runs on the local Linux desktop, connects to AWS Windows, takes screenshots, configures hCaptcha, or checks pentest epic status for this repo.
+alwaysApply: false
+---
+
+# Máquina local como agente
+
+Linux cannot MSBuild this .NET Framework 4.6.1 tree. Use the local desktop to reach the AWS Windows IIS host, then change code in git.
+
+Read [AGENTS.md](../../AGENTS.md) and, for MFA behavior, [mfa-totp-framework-ux.mdc](mfa-totp-framework-ux.mdc). Operating commands are in the skill `maquina-local-aws`.
+
+## Host
+
+| | |
+|---|---|
+| Instance | `i-0a266494b999c1b81` |
+| RDP | `18.231.155.145` user `administrator`, no domain |
+| IIS root | `C:\Linx Program Files\Linx Framework 6.0.0` |
+| Portal / Application / Service | `http://localhost:8172/` / `:8174/` / `:1710/` |
+| Aliases | `:8081` / `:8080` / `:8082` |
+
+Launcher: `pacotes/remmina-abnt2/aws-windows-rdp` after `install-aws-windows-icon.sh`. Do not pass `/d:` or `/args-from:file:`. Layout `0x00010416` and `+grab-keyboard`. Leave fullscreen with Right Ctrl, then Ctrl+Alt+Enter. `StartupNotify` stays false.
+
+## Captcha
+
+`HCaptcha.SiteKey` = `fe68f0c8-a790-44ee-bddc-a0d4e1649cfe`. `HCaptcha.SecretKey` is empty in git and on the EC2. The widget uses the site key; the server calls `https://hcaptcha.com/siteverify` with the secret. Empty secret → `Captcha não configurado no servidor.`
+
+## Do not mark done
+
+ENTERMODA-40102 is open. The modal redirect is not server enforcement. `AuthenticateUser` still issues a token when `DataExpiracaoSenha` is past, and `ValidateToken` does not check it.
