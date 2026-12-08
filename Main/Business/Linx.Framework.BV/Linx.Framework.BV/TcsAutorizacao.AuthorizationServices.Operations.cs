@@ -62,6 +62,8 @@ namespace Linx.TCS0101.BO.TcsAutorizacao
         [Invoke(HasSideEffects = true)]
         public bool ValidateToken(Guid userId, Guid authorizationToken, Guid applicationId, Guid companyId, Guid accessGroupId)
         {
+            this.RejectIfPasswordExpired(userId);
+
             Object appCache = WebCacheHelper.GetWebCache("AllowedApplications");
 
             List<Guid> allowedApps;
@@ -151,6 +153,22 @@ namespace Linx.TCS0101.BO.TcsAutorizacao
                 throw new DomainException(String.Format("{0} - {1}", ErrorConstants._UserLoginExpired.Code, ErrorConstants._UserLoginExpired.Message));
 
             return usuario;
+        }
+
+        private void RejectIfPasswordExpired(Guid userId)
+        {
+            if (userId == Guid.Empty)
+                return;
+
+            TCS_USUARIO_AUTENTICACAO usuario = (from result in this.DbContext.TCS_USUARIO_AUTENTICACAO
+                                                where result.UID_USUARIO == userId
+                                                select result).FirstOrDefault();
+
+            if (usuario == null)
+                return;
+
+            if (!usuario.AUTENTICACAO_WINDOWS && DateTime.Now >= usuario.DATA_EXPIRACAO_SENHA)
+                throw new DomainException(Linx.Framework.BV.Autorizacao.PasswordExpiration.ExpiredError());
         }
 
         [Invoke(HasSideEffects = true)]

@@ -54,7 +54,7 @@ Published build on the AWS host: commit `108f904f`, workflow [46705322511](https
 | ENTERMODA-40110 | Redirect only to the Portal or to that session’s application host. Published. |
 | ENTERMODA-44977 | Password focus, access-log purge, password history (`ERRAUT009`, `ERRAUT023`). Published. Not one of the 13 pentest epics. |
 | ENTERMODA-40108 | Partial. `AuthenticateJson` sends the password in the POST body. Change-password, desktop, `no-referrer`, and `no-store` are still open. |
-| ENTERMODA-40102 | Not done. The Application modal returns to the Portal login instead of a blank shell. The server still issues a token and `ValidateToken` does not refuse an expired password. Closing the dialog or calling `UpdateExpiration` still allows use. |
+| ENTERMODA-40102 | In source on this branch, not proved on the host yet. `ValidateToken` rejects an expired non-Windows password with `ERRAUT024`. `ChangeUserPassword` stays allowed. `UpdateExpiration` clears the session only after `IsPasswordExpired` returns false. Plan and test script: [docs/feito/ENTERMODA-40102.md](docs/feito/ENTERMODA-40102.md), [docs/feito/ENTERMODA-40102-roteiro.md](docs/feito/ENTERMODA-40102-roteiro.md). |
 | ENTERMODA-40103 … 40107, 40111 … 40114 | Not in this build. |
 | hCaptcha | Widget on the password step when `HCaptcha.Enabled` is true and `HCaptcha.SiteKey` is set. Site key in git: `fe68f0c8-a790-44ee-bddc-a0d4e1649cfe`. `HCaptcha.SecretKey` is empty in git, in the IIS `Web.config` on the EC2, and in `SI_PDR_HCAPTCHA_SECRET_KEY`. S3 object `s3://omnipos-cicd-253957900820-sa-east-1/linx-ux/secrets/HCAPTCHA_SECRET_KEY` is missing. Login then returns `Captcha não configurado no servidor.` |
 | MFA + SSO | In this build. MFA runs after company selection, not on the password screen. Follow the MFA rule. |
@@ -62,14 +62,11 @@ Published build on the AWS host: commit `108f904f`, workflow [46705322511](https
 
 ### ENTERMODA-40102 — what remains
 
-The acceptance line is: the server refuses use while the password is expired, and dismissing the dialog does not restore access.
+The acceptance line is unchanged: the server refuses use while the password is expired, and dismissing the dialog does not restore access. Source for that refusal is on this branch. The host is not proved until [docs/feito/ENTERMODA-40102-roteiro.md](docs/feito/ENTERMODA-40102-roteiro.md) passes after the IIS publish.
 
-1. One Service rule: expired means `DataExpiracaoSenha` is today or earlier, and the user is not Windows authentication.
-2. `AuthenticateUser` may still return login info so the change dialog can open, but the token is limited to password change.
-3. `ValidateToken` rejects every other operation. `ChangeUserPassword` stays allowed and already moves `DataExpiracaoSenha` forward.
-4. Application `UpdateExpiration` must not clear `Session["Expiracao"]` until the Service confirms the new date.
-5. Apply the same refusal on the desktop `TcsAutorizacao` token path if that channel uses the same password.
-6. Prove: business call with the expired token fails; after a successful change it works; Windows users are unchanged; the voluntary change from the menu still opens and closes.
+`PasswordExpiration.IsExpired` matches the Application (`DateTime.Now >= DataExpiracaoSenha`, and not Windows). `ValidateToken` throws `ERRAUT024` before it accepts the token. `AuthenticateUser` still returns login info and a token so the dialog can open. `ChangeUserPassword` does not call `ValidateToken`. `UpdateExpiration` clears `Session["Expiracao"]` only when `IsPasswordExpired` is false.
+
+`TcsAutorizacao.ValidateToken` has the same check in source. That file is not in `Linx.Framework.BV.csproj`, so this IIS build does not compile it. Desktop clients of `LinxFrameworkAutorizacao` use the published `ValidateToken`.
 
 ## Máquina local como agente
 

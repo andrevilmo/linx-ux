@@ -33,7 +33,7 @@ O SQL desse host aponta para o QA `10.16.0.4:1433`. As telas abrem mesmo quando 
 | Item | Por que não está fechado |
 |---|---|
 | ENTERMODA-40108 | Falta a troca de senha, o desktop, `no-referrer` e `no-store` |
-| ENTERMODA-40102 | A janela da Application volta ao login do Portal. O servidor ainda emite token com senha vencida. `ValidateToken` não recusa. Fechar a janela ou chamar `UpdateExpiration` ainda libera o uso |
+| ENTERMODA-40102 | No código desta branch o `ValidateToken` recusa senha vencida com `ERRAUT024`. O host publicado em 1º de dezembro ainda não tem isso. Prova: [ENTERMODA-40102-roteiro.md](ENTERMODA-40102-roteiro.md) |
 | ENTERMODA-40103 … 40107 e 40111 … 40114 | Não estão neste build. Deploys antigos de CORS, de headers e de `BlockDangerousInput` foram substituídos por este |
 | hCaptcha no servidor | A site key está no git (`fe68f0c8-a790-44ee-bddc-a0d4e1649cfe`). A secret key está vazia no git, no `Web.config` do IIS e no segredo `SI_PDR_HCAPTCHA_SECRET_KEY`. O objeto S3 `s3://omnipos-cicd-253957900820-sa-east-1/linx-ux/secrets/HCAPTCHA_SECRET_KEY` não existe. O login responde `Captcha não configurado no servidor.` |
 

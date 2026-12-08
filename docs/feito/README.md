@@ -7,7 +7,9 @@ Os textos longos de uso e de API continuam nas pastas de origem. Esta pasta junt
 | Arquivo | Conteúdo |
 |---|---|
 | [o-que-foi-feito.md](o-que-foi-feito.md) | Quadro do que está no ar e do que continua aberto |
-| [epicos-senha.md](epicos-senha.md) | Esqueci a senha, salto de URL, senha no POST, foco, expurgo, histórico e senha vencida |
+| [epicos-senha.md](epicos-senha.md) | Esqueci a senha, salto de URL, senha no POST, foco, expurgo e histórico |
+| [ENTERMODA-40102.md](ENTERMODA-40102.md) | Senha vencida: o que o Service recusa e o que a janela já fazia |
+| [ENTERMODA-40102-roteiro.md](ENTERMODA-40102-roteiro.md) | Prova no AWS Windows |
 | [mfa-totp.md](mfa-totp.md) | Desenho do TOTP que foi combinado e implementado |
 | [sso-e-login.md](sso-e-login.md) | Microsoft (Azure AD), login em duas telas, cadastro e amostra desktop |
 | [aws-iis.md](aws-iis.md) | CI GitHub Actions → EC2 → três sites IIS, e o build publicado |

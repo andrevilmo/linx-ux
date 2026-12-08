@@ -33,16 +33,9 @@ Publicado. Não faz parte dos 13 épicos do pentest 2025.
 
 ## ENTERMODA-40102 — senha vencida
 
-Não está feito. O que está no ar é só a janela da Application voltar ao login do Portal, em vez de uma casca em branco. Apagar a janela e continuar usando o sistema ainda vale.
+Não está feito. A janela da Application já volta ao login do Portal. O servidor ainda emite um token cheio e `ValidateToken` não lê `DataExpiracaoSenha`.
 
-O que falta, na ordem combinada:
-
-1. Uma regra no Service: vencida significa `DataExpiracaoSenha` hoje ou antes, e o usuário não é autenticação Windows.
-2. `AuthenticateUser` ainda pode devolver os dados do login para a janela de troca abrir, mas o token fica limitado à troca de senha.
-3. `ValidateToken` recusa qualquer outra operação. `ChangeUserPassword` continua permitido e já empurra `DataExpiracaoSenha` para a frente.
-4. `UpdateExpiration` na Application não limpa `Session["Expiracao"]` até o Service confirmar a data nova.
-5. A mesma recusa no token desktop `TcsAutorizacao`, se esse canal usa a mesma senha.
-6. Prova: chamada de negócio com o token vencido falha; depois da troca bem-sucedida funciona; usuário Windows não muda; a troca voluntária pelo menu ainda abre e fecha.
+O plano, com o que já está no código e o que falta, está em [ENTERMODA-40102.md](ENTERMODA-40102.md).
 
 ## Bloqueio e auditoria (antes dos épicos)
 
