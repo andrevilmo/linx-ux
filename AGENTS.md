@@ -44,6 +44,8 @@ aws ssm send-command --region sa-east-1 \
 
 ## O que já está implementado
 
+The same record, in a normal folder, is [docs/feito/README.md](docs/feito/README.md): what shipped, what is still open, MFA, SSO, IIS, the local RDP machine, the operator package, and the chronology. Secrets stay out of that folder.
+
 Published build on the AWS host: commit `108f904f`, workflow [46705322511](https://github.com/andrevilmo/linx-ux/actions/runs/46705322511), compiled 1 Dec 2026 15:01 America/Sao_Paulo. Later runs that day only shipped documents. Test script: [docs/pentest/AWS-Windows-publicado-roteiro-de-testes.md](docs/pentest/AWS-Windows-publicado-roteiro-de-testes.md).
 
 | Item | State on that host |
